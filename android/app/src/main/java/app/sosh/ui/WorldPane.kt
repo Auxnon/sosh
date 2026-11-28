@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import app.sosh.AppState
 import kotlinx.coroutines.delay
@@ -358,16 +359,22 @@ object Gamepad {
 }
 
 /**
- * Touches on what's in this (a web view) stay its: once the web view has had
- * each one (children get them first in the main pass), they're marked used, so a gesture around
- * it, like the drawer's swipe, never takes a drag that started here. Swipes
+ * Touches on what's in this (a web view) stay its, so a gesture around it,
+ * like the drawer's swipe, never takes a drag that started here. Swipes
  * elsewhere are untouched.
+ *
+ * Compose hands an Android view only touches nothing has used yet, and the
+ * first press of a gesture only in the last pass, after this one: so the
+ * press is left alone (the view has it, and asks not to be intercepted, see
+ * its touch listener), and what follows, which the view then gets first, is
+ * marked used here. Marking the press used would keep it from the view, and
+ * with it the whole gesture.
  */
 fun Modifier.keepsTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             val e = awaitPointerEvent(PointerEventPass.Main)
-            e.changes.forEach { it.consume() }
+            e.changes.forEach { if (!it.changedToDownIgnoreConsumed()) it.consume() }
         }
     }
 }
