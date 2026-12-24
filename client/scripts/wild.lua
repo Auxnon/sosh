@@ -23,7 +23,7 @@ WILD_Z = { -1, 0 }
 -- engine measures from the camera, sixteen to a block
 MIST = { 122, 142, 134 }
 MIST_FAR = 15
-CAM_MIN = 3 -- the camera comes no closer than this, whatever's in the way
+WILD_ALT = -0.95 -- the camera looks down on the woods more than elsewhere
 EDGE_PUSH = 0.4 -- seconds walked at an edge before we're over it
 LEAP_TIME = 1.1 -- seconds falling before we're somewhere else
 LEAP_WAIT = 8 -- and the most to wait to hear where
@@ -38,10 +38,11 @@ FOES = {
 	elk = { r = 0.6, mid = 0.9, top = 2.1, back = 0.6 },
 	boar = { r = 0.5, mid = 0.5, top = 1.1, back = 0.4 },
 	serpent = { r = 0.7, mid = 0.7, top = 1.7, back = 0.7 },
+	frog = { r = 0.35, mid = 0.2, top = 0.5, back = 0 },
 	great_beast = { r = 1.6, mid = 1.8, top = 4.2, back = 0.7 },
 }
 WICK_SAYS = {
-	["where?"] = "The wilderness! Nobody's found the end of it. Good timber, berries, and sacks others left behind.",
+	["where?"] = "The wilderness! Nobody's found the end of it. Good timber, mushrooms, sacks others left, and frogs by the ponds.",
 	["animals?"] = "Boars charge. Serpents bite hard. Elk are fine till you crowd them. They draw back first: step away!",
 	["beast?"] = "Six minutes, then it comes. Trees won't stop it. Be back here before it is.",
 	["dying?"] = "You wake up home, without what you found. Only your first three pockets and what's bound to you are safe.",
@@ -69,6 +70,7 @@ function Wild.init()
 	if Wild.on then
 		Wild.on = false
 		Wild.mood()
+		CAM.alt = Wild.alt_was or CAM.alt
 	end
 	Wild.on = false
 end
@@ -81,6 +83,8 @@ function Wild.sync(w)
 	end
 	Wild.on = true
 	Wild.mood()
+	Wild.alt_was = CAM.alt
+	CAM.alt = math.min(CAM.alt, WILD_ALT)
 	Wild.max = w.max or 100
 	Wild.hp = Wild.max
 	local list = w.health or {}
@@ -119,27 +123,6 @@ function Wild.mist()
 	f.color = col
 	f.dist = (CAM.dist + MIST_FAR) * 16
 	fog(f)
-end
-
--- How far back the camera goes, of `dist`: under the leaves, no further
--- than the first of them in its way. In at once, back out gently.
-function Wild.cam_dist(x, y, z, fx, fy, fz, dist)
-	local room = dist
-	local hit = Blocks.raycast_in(nil, x, y, z, -fx, -fy, -fz, dist + 0.5)
-	if hit ~= nil then
-		room = math.max(CAM_MIN, hit.dist - 0.5)
-		if room > dist then
-			room = dist
-		end
-	end
-	local was = Wild.back or dist
-	if room < was then
-		was = U.lerp(was, room, U.rate(14, U.dt))
-	else
-		was = U.lerp(was, room, U.rate(3, U.dt))
-	end
-	Wild.back = was
-	return was
 end
 
 -- -- its animals
@@ -286,6 +269,9 @@ function Wild.update(me)
 		-- it draws back, then the blow: a lunge
 		local off = 0
 		local lift = math.abs(sin(f.step)) * 0.1
+		if f.kind == "frog" then
+			lift = lift * 4
+		end
 		if f.back > 0 then
 			f.back = f.back - dt
 			if f.back > 0.2 then
@@ -351,7 +337,7 @@ function Wild.dist(me, f)
 	return sqrt(dx * dx + dy * dy)
 end
 
--- Hit foe `f`, or walk up to it and then hit it.
+-- Hit foe `f` (or catch it, a frog), or walk up to it and then do.
 function Wild.attack(me, f)
 	if Wild.dist(me, f) <= FOE_ARM + f.shape.r then
 		Wild.chase = nil
@@ -386,7 +372,20 @@ function Wild.closing(me)
 	end
 end
 
+-- A frog, into the bag.
+function Wild.catch(f)
+	local payload = {}
+	payload.foe = f.id
+	act("catch_action", payload, "catch it", function(r)
+		add_chat(nil, "+1 frog", C_OK)
+	end)
+end
+
 function Wild.strike(me, f)
+	if f.kind == "frog" then
+		Wild.catch(f)
+		return
+	end
 	if Wild.swing ~= nil then
 		return
 	end
@@ -449,7 +448,11 @@ function Wild.strike_near(me)
 	local best_d = 0
 	for id, f in pairs(Wild.foes) do
 		local d = Wild.dist(me, f) - f.shape.r
-		if d <= FOE_ARM and (best == nil or d < best_d) then
+		local reach = d <= FOE_ARM
+		if f.kind == "frog" then
+			d = d + FOE_ARM -- anything that bites comes first
+		end
+		if reach and (best == nil or d < best_d) then
 			best = f
 			best_d = d
 		end
@@ -499,7 +502,7 @@ function Wild.is_balloon(hit)
 	end
 	local dx = math.abs(hit.hit[1] - Wild.balloon[1])
 	local dy = math.abs(hit.hit[2] - Wild.balloon[2])
-	return hit.id >= 10 and dx <= 3 and dy <= 3
+	return hit.id >= 10 and hit.id <= 13 and dx <= 3 and dy <= 3
 end
 
 -- Wick's questions, under what they last said (`text`, or a greeting).

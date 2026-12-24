@@ -56,6 +56,16 @@ ITEM_COLORS = {
 	spear = "A87848",
 	fang_spear = "A87848",
 	sword = "C8D0DC",
+	chanterelle = "F0B03C",
+	porcini = "966038",
+	fly_agaric = "CE3028",
+	ink_cap = "E2DED6",
+	moonshroom = "6EBEEC",
+	frog = "BAE83E",
+	sail = "F0E4C8",
+	rock = "888C96",
+	chair = "C4966A",
+	lamp = "F4ECD6",
 	plank = "C4966A",
 	post = "A87848",
 	wool = "F4F0E6",
@@ -71,6 +81,7 @@ ITEM_COLORS = {
 -- of the book), `u` pixels a unit. Most things are their swatch; what
 -- crafting makes is drawn.
 Icons = {}
+SHROOMS = { chanterelle = true, porcini = true, fly_agaric = true, ink_cap = true, moonshroom = true }
 
 function Icons.draw(im, item, x, y, u)
 	local name = item:match("^(%a+):%d+$") or item
@@ -106,6 +117,41 @@ function Icons.draw(im, item, x, y, u)
 		im:rrect(x, y + 2 * u, 4 * u, 4 * u, 2 * u, c)
 		im:rrect(x + 4 * u, y + 2 * u, 4 * u, 4 * u, 2 * u, c)
 		im:rrect(x + 2 * u, y + 4 * u, 4 * u, 4 * u, 2 * u, "A02A48")
+	elseif SHROOMS[name] then
+		im:rect(x + 3 * u, y + 3 * u, 2 * u, 5 * u, "ECE2CC")
+		im:rrect(x, y + u, 8 * u, 4 * u, 2 * u, c)
+		if name == "fly_agaric" then
+			im:rect(x + 2 * u, y + 2 * u, u, u, "F6EEE2")
+			im:rect(x + 5 * u, y + 3 * u, u, u, "F6EEE2")
+			im:rect(x + 5 * u, y + u, u, u, "F6EEE2")
+		elseif name == "ink_cap" then
+			im:rect(x + u, y + 4 * u, 6 * u, u, "5C565C")
+		end
+	elseif name == "frog" then
+		im:rrect(x, y + 2 * u, 8 * u, 5 * u, 2 * u, c)
+		im:rect(x + u, y + u, 2 * u, 2 * u, c)
+		im:rect(x + 5 * u, y + u, 2 * u, 2 * u, c)
+		im:rect(x + 2 * u, y + 2 * u, u, u, "1E1A1E")
+		im:rect(x + 5 * u, y + 2 * u, u, u, "1E1A1E")
+		im:rect(x + 2 * u, y + 5 * u, 4 * u, u, "D6DC96")
+	elseif name == "sail" then
+		for i = 0, 7 do
+			im:rect(x, y + i * u, (i + 1) * u, u, c)
+		end
+		im:rect(x + 2 * u, y + 3 * u, u, 5 * u, "CE5C4A")
+	elseif name == "rock" then
+		im:rrect(x, y + 2 * u, 8 * u, 6 * u, 2 * u, c)
+		im:rrect(x + u, y + 2 * u, 5 * u, 2 * u, u, "A4A8B0")
+	elseif name == "chair" then
+		im:rect(x + u, y, u, 8 * u, "78542F")
+		im:rect(x + 6 * u, y + 4 * u, u, 4 * u, "78542F")
+		im:rect(x + u, y + 4 * u, 6 * u, u, c)
+		im:rect(x + u, y + u, 3 * u, u, c)
+	elseif name == "lamp" then
+		im:rect(x + 2 * u, y, 4 * u, 2 * u, c)
+		im:rect(x + u, y + 2 * u, 6 * u, 2 * u, c)
+		im:rect(x + 3 * u, y + 4 * u, 2 * u, 3 * u, "78542F")
+		im:rect(x + 2 * u, y + 7 * u, 4 * u, u, "78542F")
 	elseif name == "meat" then
 		im:rrect(x, y + u, 6 * u, 6 * u, 2 * u, c)
 		im:rect(x + 2 * u, y + 3 * u, 2 * u, 2 * u, "F0B8A0")

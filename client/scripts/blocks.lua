@@ -33,6 +33,20 @@ BLOCK_NAMES = {
 	"rail",
 	"helm",
 	"leaves",
+	-- the wilderness's, sails and rocks: drawn by woods.lua
+	"trunk",
+	"oak",
+	"pine",
+	"birch",
+	"log",
+	"log",
+	"chanterelle",
+	"porcini",
+	"fly_agaric",
+	"ink_cap",
+	"moonshroom",
+	"sail",
+	"rock",
 }
 WATER = 6
 POT = 7
@@ -57,6 +71,7 @@ function Blocks.init()
 	Blocks.runs = {}
 	Blocks.edits = {}
 	Blocks.wanted = {}
+	Woods.reset()
 	Blocks.pending = false
 end
 
@@ -81,7 +96,7 @@ function Blocks.clear_tiles(c, from, to)
 	while r < #rle and i < to do
 		local id = rle[r]
 		local past = i + rle[r + 1]
-		if id ~= 0 and past > from then
+		if Blocks.is_tile(id) and past > from then
 			for j = math.max(i, from), math.min(past, to) - 1 do
 				local lx = j % CHUNK
 				local ly = flr(j / CHUNK) % CHUNK
@@ -126,12 +141,12 @@ end
 
 -- Drawn as a model entity rather than a tile.
 function Blocks.is_model(id)
-	return id == POT
+	return id == POT or (Woods.owns(id) and not Woods.is_tree(id))
 end
 
--- Solid, but drawn by something else (furniture, scaffolding).
+-- Solid, but drawn by something else (furniture, scaffolding, whole trees).
 function Blocks.is_hidden(id)
-	return id == FURNITURE or id == SCAFFOLD
+	return id == FURNITURE or id == SCAFFOLD or Woods.is_tree(id)
 end
 
 -- Drawn as a tile.
@@ -147,6 +162,9 @@ function Blocks.set(x, y, z, id)
 		ent:kill()
 		Blocks.models[k] = nil
 		ent = nil
+	end
+	if was ~= id and (Woods.owns(id) or Woods.owns(was)) then
+		Woods.touch(x, y, z, id, was)
 	end
 	-- only clear a tile that's there: clearing one in an empty chunk makes
 	-- the engine build that chunk for nothing
@@ -168,7 +186,7 @@ function Blocks.set(x, y, z, id)
 		if tiled then
 			tile(nil, x, y, z, 0)
 		end
-		if ent == nil then
+		if ent == nil and id == POT then
 			ent = make(name, x, y, z + DRAW_DZ, 1)
 			Blocks.models[k] = ent
 		end
@@ -332,9 +350,9 @@ function Blocks.ground(x, y, z)
 end
 
 -- A world cell that's walked through though there's something in it: an
--- open door (Furn.passable).
+-- open door (Furn.passable), or a mushroom.
 function Blocks.passable(id, x, y, z)
-	return id == FURNITURE and Furn.passable(nil, x, y, z)
+	return Woods.is_shroom(id) or (id == FURNITURE and Furn.passable(nil, x, y, z))
 end
 
 -- Nothing in a world cell to stop a body.

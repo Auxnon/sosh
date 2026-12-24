@@ -874,6 +874,7 @@ function Avatar:pose()
 	end
 	if self.anim == ANIM_SIT then
 		clip = "sit"
+		dz = dz - self:seat_drop()
 	elseif flat ~= nil then
 		clip = "idle"
 	else
@@ -987,6 +988,33 @@ function Avatar:pose()
 
 	local hold = { self.bx, self.by, dz + bob + CARRY_Z, h }
 	self.hold = hold
+end
+
+-- How far under where we stand the seat beneath us is: we stand on top of
+-- its cell, but sit in it. 0 on the bare ground.
+function Avatar:seat_drop()
+	local f = Furn.under(self.on, self.x, self.y, self.z)
+	if f ~= nil then
+		local h = SEATS[f.kind]
+		if h == nil then
+			return 0
+		end
+		return 1 - h
+	end
+	local s = Ships.get(self.on)
+	local x = self.x
+	local y = self.y
+	local z = self.z
+	if s ~= nil then
+		x, y, z = Ships.to_local(s, x, y, z)
+	end
+	local cx = Blocks.cell(x)
+	local cy = Blocks.cell(y)
+	local cz = flr(z + 0.01) - 1
+	if Blocks.get_in(s, cx, cy, cz) == ROCK then
+		return 1 - ROCK_TOP
+	end
+	return 0
 end
 
 -- How to tip the model flat on its back with its head toward `a`

@@ -25,7 +25,8 @@
 -- them) but walked through here (Furn.passable), and it swings open while
 -- anyone's near. A `hyperdoor` leads into a pocket room of its own; walking
 -- into it, or clicking it, goes through (tools.lua, `door_action`), as
--- does the room's way out (`hyperexit`). A `bed` is lain on (avatar.lua).
+-- does the room's way out (`hyperexit`). A `bed` is lain on, and SEATS (and
+-- rocks) sat on (tools.lua, avatar.lua).
 
 Furn = {}
 
@@ -36,6 +37,10 @@ GHOST_MAX = 4
 BED_TOP = 0.55 -- the mattress's top, over the bed's cell
 DOOR_NEAR = 1.6 -- tiles: a door this near anyone stands open
 DOOR_SWING = 8 -- rate a door swings, per second
+-- kinds that are sat on, and how high their seats are
+SEATS = { stool = 0.5625, chair = 0.625, sofa = 0.5625 }
+-- kinds whose model isn't named after them
+FURN_MODELS = { frog = "aquarium" }
 -- kinds that are gone through rather than opened
 PORTALS = { hyperdoor = true, hyperexit = true }
 
@@ -245,7 +250,7 @@ function Furn.set(p)
 	-- a bag of marbles: how many
 	f.marbles = p.marbles
 	if f.ent == nil then
-		local model = p.kind
+		local model = FURN_MODELS[p.kind] or p.kind
 		local ent = make(model, 0, 0, -1000, 1)
 		f.ent = ent
 	end

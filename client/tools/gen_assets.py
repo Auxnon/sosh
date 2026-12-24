@@ -251,6 +251,48 @@ def rect(x0, y0, x1, y1, w, h):
     return lambda n: r
 
 
+def ring(cx, cy, z, r, n=8, turn=0.5, wobble=None):
+    """n points round (cx, cy) at height z; `wobble(i)` scales each one's r."""
+    out = []
+    for i in range(n):
+        a = (i + turn) * math.tau / n
+        k = r * (wobble(i) if wobble else 1.0)
+        out.append((cx + math.cos(a) * k, cy + math.sin(a) * k, z))
+    return out
+
+
+def lathe(rings, face_uv, cap_uv=None):
+    """A closed skin over rings of as many points each, bottom to top, every
+    side a flat face: tree trunks, crowns, rocks. A ring whose points all meet
+    makes a tip. `cap_uv` textures the ends."""
+    pos, uv, idx = [], [], []
+    u0, v0, u1, v1 = face_uv("side")
+    n = len(rings[0])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            k = len(pos)
+            pos += [b[i], b[j], a[j], a[i]]
+            uv += [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+            idx += [k, k + 3, k + 2, k, k + 2, k + 1]
+    c0, d0, c1, d1 = (cap_uv or face_uv)("top")
+    for r, up in ((rings[0], False), (rings[-1], True)):
+        k = len(pos)
+        pos += r
+        for i in range(n):
+            a = i * math.tau / n
+            uv.append(((c0 + c1) / 2 + math.cos(a) * (c1 - c0) / 2, (d0 + d1) / 2 + math.sin(a) * (d1 - d0) / 2))
+        for i in range(1, n - 1):
+            idx += [k, k + i, k + i + 1] if up else [k, k + i + 1, k + i]
+    return pos, uv, idx
+
+
+def moved(mesh, f):
+    """A mesh with every point put through `f`."""
+    pos, uv, idx = mesh
+    return [f(*p) for p in pos], uv, idx
+
+
 COW_WHITE = (240, 236, 228, 255)
 COW_SPOT = (48, 42, 44, 255)
 COW_PINK = (232, 164, 164, 255)
@@ -509,6 +551,38 @@ def furniture_models():
         "stool": merge(
             box(0, 0, 5 * s, 5 * s, 7 * s, 9 * s, uv(7)),
             *legs(-4 * s, 4 * s, -4 * s, 4 * s, 7 * s, 0.75 * s),
+        ),
+        # seats: the sitter's height is SEATS in scripts/furniture.lua
+        "chair": merge(
+            box(0, 0, 6 * s, 6 * s, 7 * s, 9 * s, uv(7)),
+            *legs(-5 * s, 5 * s, -5 * s, 5 * s, 7 * s, 1 * s),
+            box(0, 5 * s, 5 * s, 1 * s, 15 * s, 19 * s, uv(7)),
+            box(0, 5 * s, 4 * s, 0.6 * s, 11 * s, 13 * s, uv(7)),
+            *[box(x, 5 * s, 1 * s, 1 * s, 9 * s, 20 * s, uv(0)) for x in (-5 * s, 5 * s)],
+            box(0, -0.5 * s, 5 * s, 4.5 * s, 9 * s, 10 * s, uv(9)),
+        ),
+        "sofa": merge(
+            box(0.5, 0, 15 * s, 6 * s, 2 * s, 6 * s, uv(9)),
+            *legs(-6 * s, 1 + 6 * s, -5 * s, 5 * s, 2 * s, 1 * s),
+            box(0.5, 5 * s, 15 * s, 2 * s, 6 * s, 17 * s, uv(9), top=(14.5 * s, 1.5 * s)),
+            *[box(x, 0, 2 * s, 7 * s, 2 * s, 12 * s, uv(9)) for x in (-6 * s, 1 + 6 * s)],
+            *[box(x, -1.5 * s, 5.6 * s, 5 * s, 6 * s, 9 * s, uv(8), top=(5.2 * s, 4.6 * s)) for x in (2 * s, 1 - 2 * s)],
+        ),
+        "bookshelf": merge(
+            *[box(x, 0, 0.75 * s, 5 * s, 0.0, 30 * s, uv(3)) for x in (-7 * s, 7 * s)],
+            *[box(0, 0, 7 * s, 5 * s, z * s, (z + 1) * s, uv(3)) for z in (0, 10, 20, 30)],
+            box(0, 4.5 * s, 7 * s, 0.5 * s, 0.0, 30 * s, uv(3)),
+            *[
+                box((-5.4 + 1.8 * i) * s, (-1 + i % 2 * 0.8) * s, 0.8 * s, 3 * s, (z + 1) * s, (z + 6 + (i * 5 + z) % 3) * s,
+                    uv((9, 15, 12, 13, 5, 16, 11)[(i + z // 5) % 7]))
+                for z in (0, 10, 20)
+                for i in range(7)
+                if (i, z) not in ((6, 0), (3, 20))
+            ],
+        ),
+        "lamp": merge(
+            lathe([ring(0, 0, z, r) for z, r in ((0, 4 * s), (1 * s, 4 * s), (2 * s, 1 * s), (20 * s, 1 * s))], uv(0)),
+            lathe([ring(0, 0, z, r) for z, r in ((17 * s, 6 * s), (27 * s, 3.5 * s))], uv(8), uv(12)),
         ),
         "wardrobe": merge(
             box(0, 0, 7 * s, 6 * s, 0.0, 30 * s, faced(uv(5), uv(3))),
@@ -936,6 +1010,272 @@ def wild_models():
     save_model("great_beast", merge(*parts), im)
 
 
+def noise_swatch(tones, seed):
+    """8x8 of these tones, scattered."""
+    im = Image.new("RGBA", (8, 8))
+    x = seed
+    for i in range(64):
+        x = (x * 1103515245 + 12345) & 0x7FFFFFFF
+        im.putpixel((i % 8, i // 8), tones[(x >> 12) % len(tones)] + (255,))
+    return im
+
+
+def bark_swatch(tones, seed, flecks=None):
+    """Bark: streaks up and down, or with `flecks` pale with dark dashes
+    across."""
+    im = Image.new("RGBA", (8, 8))
+    x = seed
+    for px in range(8):
+        x = (x * 1103515245 + 12345) & 0x7FFFFFFF
+        for y in range(8):
+            c = tones[((x >> 12) + (y // 3) * (px % 2)) % len(tones)]
+            if flecks and (px * 3 + y * 5) % 11 == 0:
+                c = flecks
+            im.putpixel((px, y), c + (255,))
+    return im
+
+
+def wood_end():
+    im = Image.new("RGBA", (8, 8))
+    for x in range(8):
+        for y in range(8):
+            d = int(math.hypot(x - 3.5, y - 3.5))
+            im.putpixel((x, y), ((206, 164, 110, 255), (176, 130, 82, 255))[d % 2])
+    return im
+
+
+def lumpy(seed, by=0.1):
+    return lambda i: 1 - by + 2 * by * (((i * 7 + seed) * 2654435761 % 4096) / 4095)
+
+
+def woods_models():
+    """What stands and lies in the wilderness (scripts/woods.lua), eight-sided
+    where it's round. Trunks are a block tall, stretched to size; a crown's
+    origin is the top of its trunk."""
+    s = 1 / 16
+    oak = ((112, 80, 54), (96, 68, 46), (82, 57, 40))
+    pine = ((104, 68, 52), (86, 56, 44), (70, 46, 38))
+    birch = ((226, 220, 206), (212, 206, 192), (236, 232, 220))
+    for name, tones, flecks, r0, r1 in (
+        ("oak", oak, None, 0.36, 0.27),
+        ("pine", pine, None, 0.3, 0.2),
+        ("birch", birch, (62, 56, 54), 0.24, 0.19),
+    ):
+        im, uv = atlas(bark_swatch(tones, 5, flecks), wood_end())
+        save_model(f"trunk_{name}", lathe([ring(0, 0, 0, r0), ring(0, 0, 1, r1)], uv(0), uv(1)), im)
+        # its foot flares into the ground: a skirt of its own, as the trunk
+        # is stretched
+        foot = lathe([ring(0, 0, 0, r0 * 1.6, wobble=lumpy(3, 0.2)), ring(0, 0, 0.35, r0 * 1.02)], uv(0))
+        save_model(f"root_{name}", foot, im)
+
+    def blob(cx, cy, z, r, h, seed, u):
+        # a clump of leaves: a rounded eight-sided lump
+        k = lumpy(seed)
+        rows = ((0, 0.45), (0.22, 0.92), (0.55, 1.0), (0.84, 0.66), (1, 0.18))
+        return lathe([ring(cx, cy, z + h * a, r * b, turn=(seed % 4) / 4, wobble=k) for a, b in rows], u)
+
+    im, uv = atlas(
+        noise_swatch(((66, 108, 56), (78, 124, 62), (56, 94, 50), (92, 138, 68)), 11),
+        noise_swatch(((84, 128, 62), (98, 144, 70), (72, 112, 56), (112, 156, 78)), 17),
+    )
+    crown = merge(
+        blob(0, 0, -1.2, 1.75, 2.1, 1, uv(0)),
+        blob(0.75, 0.5, -0.5, 1.15, 1.7, 2, uv(1)),
+        blob(-0.7, 0.55, -0.35, 1.1, 1.6, 7, uv(0)),
+        blob(0.05, -0.75, -0.3, 1.15, 1.75, 4, uv(1)),
+    )
+    save_model("crown_oak", crown, im)
+    im, uv = atlas(
+        noise_swatch(((36, 78, 60), (44, 92, 68), (30, 66, 54), (54, 104, 74)), 23),
+        noise_swatch(((48, 96, 72), (58, 110, 80), (40, 84, 64), (66, 120, 86)), 29),
+    )
+    tiers = []
+    for i, (z, r, h) in enumerate(((-3.4, 1.6, 1.9), (-2.3, 1.35, 1.8), (-1.2, 1.05, 1.7), (-0.2, 0.72, 1.7))):
+        k = lumpy(i + 3, 0.08)
+        tiers.append(
+            lathe(
+                [ring(0, 0, z, r * 0.8, turn=i / 2, wobble=k), ring(0, 0, z + 0.12, r, turn=i / 2, wobble=k), ring(0, 0, z + h, 0.04, turn=i / 2)],
+                uv(i % 2),
+            )
+        )
+    save_model("crown_pine", merge(*tiers), im)
+    im, uv = atlas(
+        noise_swatch(((150, 168, 74), (168, 184, 84), (132, 152, 66), (188, 196, 100)), 31),
+        noise_swatch(((172, 182, 82), (190, 196, 96), (154, 168, 74), (206, 206, 116)), 37),
+    )
+    crown = merge(
+        blob(0, 0, -2.0, 1.25, 1.9, 5, uv(0)),
+        blob(0.3, 0.25, -0.9, 1.1, 1.7, 6, uv(1)),
+        blob(-0.25, -0.2, 0.0, 0.8, 1.4, 9, uv(0)),
+    )
+    save_model("crown_birch", crown, im)
+
+    # a bush, one cell of thicket
+    im, uv = atlas(
+        noise_swatch(((54, 98, 52), (68, 114, 58), (44, 82, 46), (82, 130, 64)), 41),
+        noise_swatch(((68, 112, 56), (82, 130, 64), (58, 98, 52), (96, 144, 72)), 43),
+    )
+    save_model(
+        "bush",
+        merge(blob(0, 0, -0.05, 0.6, 1.0, 1, uv(0)), blob(0.25, -0.22, -0.02, 0.36, 0.75, 6, uv(1)), blob(-0.28, 0.2, -0.02, 0.34, 0.66, 3, uv(1))),
+        im,
+    )
+
+    # a block's length of fallen log, along x
+    im, uv = atlas(
+        bark_swatch(oak, 5),
+        wood_end(),
+        noise_swatch(((86, 122, 58), (98, 138, 64), (76, 108, 52)), 47),
+    )
+    lie = lambda x, y, z: (z - 0.5, x, y + 0.42)
+    log = moved(lathe([ring(0, 0, 0, 0.44), ring(0, 0, 1, 0.44)], uv(0), uv(1)), lie)
+    save_model("log", merge(log, box(0.05, 0.05, 0.3, 0.2, 0.78, 0.9, uv(2), top=(0.22, 0.12))), im)
+
+    # a rock with a flat top to sit on (ROCK_TOP in scripts/woods.lua)
+    im, uv = atlas(
+        noise_swatch(((132, 136, 148), (120, 124, 136), (144, 148, 158)), 53),
+        noise_swatch(((156, 160, 168), (148, 152, 162), (164, 168, 174), (112, 134, 92)), 59),
+    )
+    k = lumpy(4, 0.09)
+    rock = lathe(
+        [ring(0, 0, z, r, wobble=k) for z, r in ((-0.05, 0.5), (0.2, 0.56), (0.42, 0.5), (0.55, 0.38))], uv(0), uv(1)
+    )
+    save_model("rock", rock, im)
+
+    # mushrooms: a clump of each kind
+    pale = noise_swatch(((236, 226, 204), (224, 212, 188)), 61)
+
+    def shroom(x, y, h, r, cap, u, stem=0.3):
+        rows = {
+            # cap profiles: (height over the stem's top, radius), in shares of r
+            "dome": ((-0.15, 0.75), (0.0, 1.0), (0.4, 0.8), (0.65, 0.3)),
+            "funnel": ((-0.7, 0.3), (0.05, 0.9), (0.2, 1.0), (0.1, 0.45)),
+            "bell": ((-1.6, 0.8), (-1.5, 0.9), (-0.4, 0.7), (0.25, 0.15)),
+        }[cap]
+        return merge(
+            lathe([ring(x, y, 0, r * stem * 1.25), ring(x, y, h, r * stem)], uv(0)),
+            lathe([ring(x, y, h + r * a, r * b) for a, b in rows], u),
+        )
+
+    kinds = {
+        # tones, profile, how thick a stem, and (x, y, height, radius) of each
+        "chanterelle": (((240, 176, 60), (228, 158, 44), (248, 194, 88)), "funnel", 0.32,
+                        ((0.0, 0.05, 0.24, 0.16), (0.2, -0.14, 0.17, 0.12), (-0.2, -0.12, 0.2, 0.13), (-0.08, 0.26, 0.14, 0.1))),
+        "porcini": (((150, 94, 54), (134, 82, 48), (168, 110, 66)), "dome", 0.55,
+                    ((0.0, 0.0, 0.26, 0.21), (0.25, 0.16, 0.16, 0.13))),
+        "fly_agaric": (((206, 48, 40), (206, 48, 40), (190, 38, 36), (246, 238, 226)), "dome", 0.26,
+                       ((-0.05, 0.0, 0.34, 0.2), (0.22, -0.18, 0.2, 0.13), (0.14, 0.24, 0.12, 0.09))),
+        "ink_cap": (((226, 222, 214), (206, 200, 192), (92, 86, 92)), "bell", 0.24,
+                    ((0.0, 0.0, 0.42, 0.13), (0.17, 0.12, 0.3, 0.1), (-0.16, 0.1, 0.34, 0.11), (0.04, -0.2, 0.24, 0.09))),
+        "moonshroom": (((110, 190, 236), (140, 214, 246), (92, 164, 224)), "dome", 0.2,
+                       ((0.0, 0.0, 0.3, 0.15), (0.2, 0.1, 0.2, 0.11), (-0.17, 0.14, 0.24, 0.12), (-0.05, -0.2, 0.15, 0.09))),
+    }
+    for i, (name, (tones, cap, stem, spots)) in enumerate(kinds.items()):
+        im, uv = atlas(pale, noise_swatch(tones, 67 + i))
+        save_model(name, merge(*[shroom(x, y, h, r, cap, uv(1), stem) for x, y, h, r in spots]), im)
+
+    # a frog, bright enough to spot in the grass, and one in its aquarium
+    im, uv = atlas(
+        noise_swatch(((186, 232, 62), (200, 240, 84), (166, 214, 50)), 71),
+        noise_swatch(((214, 220, 150), (202, 210, 138)), 73),
+        swatch("plain", (30, 26, 30, 255), None),
+        swatch("speckle", (150, 156, 168, 255), (118, 124, 138, 255)),
+        noise_swatch(((92, 160, 200), (104, 172, 210)), 79),
+        noise_swatch(((196, 178, 140), (176, 156, 118), (212, 196, 160)), 83),
+        glass(),
+        swatch("plain", (246, 128, 44, 255), None),
+    )
+
+    def frog(x, y, z):
+        b = lambda cx, cy, hx, hy, z0, z1, u, top=None: box(
+            x + cx * s, y + cy * s, hx * s, hy * s, z + z0 * s, z + z1 * s, u, top=(top[0] * s, top[1] * s) if top else None
+        )
+        parts = [
+            b(-0.5, 0, 3, 2.2, 1, 3.6, uv(0), (2.2, 1.7)),
+            b(0.4, 0, 2.4, 1.8, 0.6, 1.4, uv(1)),
+            b(2.2, 0, 1.6, 1.9, 1.6, 4.2, uv(0), (1.1, 1.5)),
+        ]
+        for side in (-1, 1):
+            parts.append(b(2, side * 1.3, 0.7, 0.7, 4, 5.3, uv(0)))
+            parts.append(b(2.45, side * 1.45, 0.4, 0.5, 4.4, 5.1, uv(2)))
+            parts.append(b(-1.8, side * 2.3, 1.7, 0.9, 0, 2.6, uv(0), (1.2, 0.6)))
+            parts.append(b(-0.6, side * 3, 1.5, 0.6, 0, 0.7, uv(7)))
+            parts.append(b(2.4, side * 2.1, 0.8, 0.6, 0, 1.6, uv(7)))
+        return merge(*parts)
+
+    save_model("frog", moved(frog(0, 0, 0), lambda x, y, z: (x * 1.3, y * 1.3, z * 1.3)), im)
+    w = 7 * s
+    posts = [box(x, y, 0.5 * s, 0.5 * s, 0, 13 * s, uv(3)) for x in (-w, w) for y in (-w, w)]
+    rims = [
+        r
+        for z in (0, 12.4 * s)
+        for r in (
+            box(0, -w, 7.5 * s, 0.5 * s, z, z + 0.9 * s, uv(3)),
+            box(0, w, 7.5 * s, 0.5 * s, z, z + 0.9 * s, uv(3)),
+            box(-w, 0, 0.5 * s, 7.5 * s, z, z + 0.9 * s, uv(3)),
+            box(w, 0, 0.5 * s, 7.5 * s, z, z + 0.9 * s, uv(3)),
+        )
+    ]
+    tank = merge(
+        *posts,
+        *rims,
+        box(0, 0, 6.6 * s, 6.6 * s, 0, 1.6 * s, uv(5)),
+        box(0, 0, 6.7 * s, 6.7 * s, 1.6 * s, 3 * s, uv(4)),
+        lathe([ring(0.5 * s, 0.5 * s, 1 * s, 4.4 * s), ring(0.5 * s, 0.5 * s, 4.4 * s, 3.8 * s)], uv(5)),
+        *[box(x * s, y * s, 0.35 * s, 0.35 * s, 2 * s, z * s, uv(0)) for x, y, z in ((-5, 4, 10), (-4, 5, 8), (5, 5, 9))],
+        moved(frog(0, 0, 0), lambda x, y, z: (y + 0.5 * s, -x + 0.5 * s, z + 4.4 * s)),
+        box(0, 0, w, w, 0.9 * s, 12.4 * s, uv(6)),
+    )
+    save_model("aquarium", tank, im)
+
+    # canvas, hung in the xz plane: a whole sheet, one cut corner to corner
+    # (the free corner at +x, up), and a peak
+    cloth = Image.new("RGBA", (32, 32))
+    for y in range(32):
+        for x in range(32):
+            c = (240, 230, 206) if (x // 8) % 4 != 1 else (206, 92, 74)
+            k = 0.95 if x % 8 == 0 else 1.0 - 0.03 * ((x * 5 + y * 3) % 3)
+            cloth.putpixel((x, y), tuple(round(v * k) for v in c) + (255,))
+    rope = Image.new("RGBA", (32, 4), (150, 112, 70, 255))
+    im = Image.new("RGBA", (32, 36))
+    im.paste(cloth, (0, 0))
+    im.paste(rope, (0, 32))
+
+    def sheet(corners, taut=()):
+        """Both faces of a flat polygon ((x, z), counter-clockwise from -y),
+        with a rope along the edges listed in `taut`."""
+        t = 0.03
+        uvs = lambda x, z: ((min(max(x + 0.5, 0.01), 0.99)), min(max(1 - z, 0.01), 0.99) * 32 / 36)
+        pos, uv, idx = [], [], []
+        for y, flip in ((-t, False), (t, True)):
+            k = len(pos)
+            pos += [(x, y, z) for x, z in corners]
+            uv += [uvs(x, z) for x, z in corners]
+            for i in range(1, len(corners) - 1):
+                idx += [k, k + i + 1, k + i] if flip else [k, k + i, k + i + 1]
+        parts = [(pos, uv, idx)]
+        for a, b in taut:
+            (x0, z0), (x1, z1) = corners[a], corners[b]
+            dx, dz = x1 - x0, z1 - z0
+            n = math.hypot(dx, dz)
+            nx, nz = dz / n * 0.05, -dx / n * 0.05
+            edge = box(0, 0, 0.05, 0.05, 0, n, lambda f: (0.02, 33 / 36, 0.98, 35 / 36))
+            parts.append(moved(edge, lambda x, y, z, x0=x0, z0=z0, dx=dx, dz=dz, n=n, nx=nx, nz=nz: (x0 + dx * z / n + nx * x / 0.05, y, z0 + dz * z / n + nz * x / 0.05)))
+        return merge(*parts)
+
+    save_model("sail", sheet([(-0.5, 0), (0.5, 0), (0.5, 1), (-0.5, 1)]), im)
+    save_model("sail_cut", sheet([(-0.5, 0), (0.5, 0), (-0.5, 1)], taut=((1, 2),)), im)
+    save_model("sail_peak", sheet([(-0.5, 0), (0.5, 0), (0, 1)], taut=((1, 2), (0, 2))), im)
+
+
+def glass():
+    """A pane: clear but for a glint across it."""
+    im = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    for x, y in ((1, 3), (2, 2), (3, 1), (2, 4), (3, 3), (4, 2)):
+        im.putpixel((x, y), (226, 244, 250, 255))
+    return im
+
+
 def eyes(skin, glow):
     """A swatch of `skin` with two glowing eyes: on a head's front, and near
     enough on its sides."""
@@ -1244,6 +1584,7 @@ def main():
     pos, uvs, idx = sheep_mesh(False)
     write_glb(ASSETS / "sheep_shorn.glb", pos, uvs, idx, png_bytes(sheep_texture()))
     wild_models()
+    woods_models()
     book_model()
     for stage in range(4):
         pos, uvs, idx = carrot_mesh(stage)

@@ -197,14 +197,14 @@ function Ships.update(dt)
 			me.x = mx
 			me.y = my
 			me.z = mz + DRAW_DZ
-			me.rz = s.h
+			me.rz = s.h + (m.rz or 0)
 		end
 	end
 end
 
 -- (Re)make the ship's entity with a tile for each of its blocks drawn as
 -- one. The entity itself is scaled to nothing: only its tiles show. Blocks
--- drawn as a model (the pot) get an entity each, moved with the ship.
+-- drawn as a model (the pot, sails) get an entity each, moved with the ship.
 function Ships.build(s)
 	Ships.kill(s)
 	local e = make("hull", s.x, s.y, s.z, 0)
@@ -216,7 +216,13 @@ function Ships.build(s)
 		elseif c ~= nil and Blocks.is_model(b) then
 			local m = {}
 			m.c = c
-			m.ent = make(BLOCK_NAMES[b], 0, 0, -1000, 1)
+			local model = BLOCK_NAMES[b]
+			if Woods.owns(b) then
+				local name, rz = Woods.model(b, s, c[1], c[2], c[3])
+				model = name
+				m.rz = rz
+			end
+			m.ent = make(model, 0, 0, -1000, 1)
 			table.insert(s.models, m)
 		end
 	end
@@ -277,7 +283,7 @@ end
 -- nor a door.
 function Ships.solid(s, x, y, z)
 	local b = Ships.block_at(s, x, y, z)
-	if b == 0 then
+	if b == 0 or Woods.is_shroom(b) then
 		return false
 	end
 	return b ~= FURNITURE or not Furn.passable(s.id, x, y, z)

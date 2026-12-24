@@ -22,6 +22,9 @@ DIG_WALK_MAX = 8 -- seconds to get beside a block before giving up on it
 -- what goes at once, not waiting for the server: the plain blocks (not a
 -- pot, furniture, scaffolding or water, whose digging does more)
 DIG_AT_ONCE = { true, true, true, true, true, false, false, false, false, true, true, true, true, true, true }
+for id = 20, 28 do
+	DIG_AT_ONCE[id] = true -- logs, mushrooms, sails, rocks; not trees, which come down whole
+end
 
 -- Is (the world's, or ship `on`'s) `cell` one we could queue from here?
 function Dig.can_queue(me, cell, on)
@@ -308,6 +311,7 @@ function Chips.burst(j, n)
 	local id = Blocks.get_in(frame, j.cell[1], j.cell[2], j.cell[3])
 	local tex = "dust"
 	local name = BLOCK_NAMES[id]
+	name = CHIPS_OF[name] or name
 	if name ~= nil and CHIP_TEXTURES[name] then
 		tex = name
 	end
@@ -344,6 +348,17 @@ CHIP_TEXTURES = {
 	rail = true,
 	helm = true,
 	leaves = true,
+}
+
+-- and what flies off the blocks that are models
+CHIPS_OF = {
+	trunk = "wood",
+	oak = "wood",
+	pine = "wood",
+	birch = "wood",
+	log = "wood",
+	rock = "stone",
+	sail = "balloon",
 }
 
 function Chips.update(dt)

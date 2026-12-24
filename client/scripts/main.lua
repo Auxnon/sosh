@@ -801,6 +801,7 @@ function world_frame()
 	Marker.update(U.dt, me)
 	Voice.update(U.dt)
 	Furn.update()
+	Woods.update(U.dt)
 
 	if me ~= nil then
 		place_camera(me.x, me.y, follow_z(me:drawn_z(), U.dt))
@@ -847,9 +848,6 @@ function place_camera(x, y, z)
 	local dist = CAM.dist
 	if APP ~= nil and APP.me ~= nil and APP.me.on ~= nil and dist < SHIP_CAM_DIST then
 		dist = SHIP_CAM_DIST
-	end
-	if Wild.on then
-		dist = Wild.cam_dist(x, y, focus_z, fx, fy, fz, dist)
 	end
 	CAM.x = x - fx * dist
 	CAM.y = y - fy * dist

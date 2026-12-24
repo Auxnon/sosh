@@ -849,7 +849,7 @@ function Fly.model(item)
 		return "marbles", 0.7
 	end
 	if Furn.kinds[name] ~= nil then
-		return name, 0.35
+		return FURN_MODELS[name] or name, 0.35
 	end
 	local info = Furn.items[name]
 	if info ~= nil and info.block ~= nil then

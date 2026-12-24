@@ -351,6 +351,8 @@ function world_pointer(me)
 	local ghost = nil
 	local box = nil
 	local helm = false
+	local rock = false -- one to sit on
+	local shroom = false -- and one to pick
 	if hit ~= nil then
 		on = hit.on
 		if tool == "walk" then
@@ -362,7 +364,7 @@ function world_pointer(me)
 			if piece ~= nil and #piece.slots > 0 then
 				box = f
 				cell = hit.hit
-			elseif piece ~= nil and (piece.kind == "bed" or PORTALS[piece.kind]) then
+			elseif piece ~= nil and (piece.kind == "bed" or SEATS[piece.kind] ~= nil or PORTALS[piece.kind]) then
 				use = piece
 				cell = hit.hit
 			elseif piece ~= nil and Recipes.is_station(piece.kind) then
@@ -376,6 +378,12 @@ function world_pointer(me)
 				if site ~= nil then
 					cell = hit.hit
 				end
+			elseif hit.id == ROCK then
+				rock = true
+				cell = hit.hit
+			elseif Woods.is_shroom(hit.id) then
+				shroom = true
+				cell = hit.hit
 			elseif on ~= nil and hit.id == HELM then
 				helm = true
 				cell = hit.hit
@@ -432,7 +440,7 @@ function world_pointer(me)
 	-- a block to dig can be further off: we walk over to it (dig.lua)
 	local reach = false
 	if cell ~= nil then
-		if tool == "dig" and cow == nil and person == nil then
+		if (tool == "dig" and cow == nil and person == nil) or shroom then
 			reach = Dig.can_queue(me, cell, on)
 		else
 			reach = in_reach(me, cell, on)
@@ -449,6 +457,8 @@ function world_pointer(me)
 		breakable = nil
 		site = nil
 		helm = false
+		rock = false
+		shroom = false
 	end
 	if ghost ~= nil and not all_in_reach(me, ghost, on) then
 		ghost = nil
@@ -465,7 +475,8 @@ function world_pointer(me)
 	end
 	-- hoisted: a call in the first argument miscompiles (SILT-BUGS.md #1)
 	local busy = box or use or station or breakable or site or sheep
-	local spot, spot_on = walk_spot(me, tool, hit, on, busy, helm)
+	local taken = helm or rock or shroom
+	local spot, spot_on = walk_spot(me, tool, hit, on, busy, taken)
 	Marker.hover(spot, spot_on)
 	if ghost ~= nil then
 		show_cursor(nil)
@@ -550,7 +561,15 @@ function world_pointer(me)
 			return
 		end
 		if use ~= nil then
-			use_furniture(use)
+			use_furniture(use, cell)
+			return
+		end
+		if rock then
+			sit_on(cell, on, nil)
+			return
+		end
+		if shroom then
+			Dig.click(cell, on)
 			return
 		end
 		if helm then
@@ -688,6 +707,7 @@ REASONS = {
 	sea_below = "there's only sea below",
 	on_the_ground = "there's something under you",
 	cannot_dig = "that won't come loose",
+	needs_ground = "it needs something to stand on",
 	no_doors_here = "a hyperdoor finds nowhere to lead to out here",
 }
 
@@ -909,11 +929,15 @@ function pick_up_player(av)
 	end)
 end
 
--- Click a bed to lie on it, a hyperdoor (or a room's way out) to go
+-- Click a bed to lie on it, a seat to sit on it, a hyperdoor (or a room's way out) to go
 -- through.
-function use_furniture(f)
+function use_furniture(f, cell)
 	if f.kind == "bed" then
 		lie_down(f)
+	elseif SEATS[f.kind] ~= nil then
+		-- facing out of its front (-y, turned with it)
+		local rz = Furn.rz(f.rot) - math.pi / 2
+		sit_on(cell, f.on, rz)
 	else
 		door_action(f.id)
 	end
@@ -933,6 +957,31 @@ function lie_down(f)
 	me:teleport(x, y, z + 1)
 	me.on = f.on
 	set_my_anim(ANIM_LIE)
+	send_move()
+end
+
+-- Sit on what's in `cell` of frame `on`, facing `rz` in it (nil: the way we
+-- came from); any move key gets us up.
+function sit_on(cell, on, rz)
+	local me = APP.me
+	if Carry.of(APP.my_id) ~= nil then
+		add_chat(nil, say_reason("hands_full"), C_DIM)
+		return
+	end
+	local frame = Ships.get(on)
+	local over = Blocks.get_in(frame, cell[1], cell[2], cell[3] + 1)
+	local x, y, z, h = Ships.frame_pos(on, cell[1], cell[2], cell[3])
+	if x == nil or over ~= 0 then
+		return
+	end
+	local face = U.atan2(me.y - y, me.x - x)
+	if rz ~= nil then
+		face = h + rz
+	end
+	me:teleport(x, y, z + 1)
+	me.on = on
+	me.heading = face
+	set_my_anim(ANIM_SIT)
 	send_move()
 end
 
