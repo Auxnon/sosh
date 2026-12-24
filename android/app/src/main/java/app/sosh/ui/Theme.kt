@@ -30,6 +30,12 @@ val TextMain = Color(0xFFF2EFFF) // on plastic
 val TextDim = Color(0xFFC3BCF5)
 val Paper = Color(0xFFFFF4D6) // speech bubbles, cards, sheets
 val PaperDeep = Color(0xFFF0DFB4) // pockets, presents
+// pockets that are safe if you die in the wilderness, and things bound to
+// you, which always are: as the game's own bag
+val Kept = Color(0xFFFBDD8C)
+val KeptEdge = Color(0xFFC08A2A)
+val Bound = Color(0xFFDCCBFA)
+val BoundEdge = Color(0xFF8E6AC8)
 val PaperEdge = Color(0xFFC9A86A)
 val Ink = Color(0xFF4A3B2A) // on paper
 val InkDim = Color(0xFF6E5A40)

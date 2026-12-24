@@ -229,9 +229,15 @@ data class Slot(val item: String, val count: Int) {
     /** How many marbles, for a bag of them (`marbles:<n>`). */
     val marbles: Int? get() = Regex("^marbles:(\\d+)$").find(item)?.groupValues?.get(1)?.toIntOrNull()
 
+    /** Bound to whoever has it (`BOUND` in the server's items.rs): kept wherever it is. */
+    val bound: Boolean get() = item == "hyperdoor" || item == "sign" || item.startsWith("sign:")
+
     /** The number on its pocket: a bag of marbles says how many are in it. */
     val label: String get() = marbles?.let(::shortCount) ?: "$count"
 }
+
+/** The bag's first pockets, kept if you die in the wilderness (`KEPT_SLOTS` in items.rs). */
+const val KeptPockets = 3
 
 /** A count short enough for a pocket: 12345 is 12k. */
 fun shortCount(n: Int): String = when {

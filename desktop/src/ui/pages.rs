@@ -164,7 +164,8 @@ enum PocketAct {
 /// split, drop (the whole stack, at your feet in the world).
 pub fn bag(ui: &mut Ui, st: &mut State, v: &mut View) {
     page(ui, st, "Pockets", |ui, st| {
-        small(ui, "Click a pocket to hold it in the world. Drag to sort them, right-click one for more.");
+        small(ui, "Click a pocket to hold it in the world. Drag to sort them, right-click one for more. \
+             If you die in the wilderness, the gold pockets and the purple things (bound to you) are safe.");
         ui.add_space(8.0);
         wallet(ui, st, v);
         ui.add_space(8.0);
@@ -184,10 +185,15 @@ pub fn bag(ui: &mut Ui, st: &mut State, v: &mut View) {
                 let dragging = v.dragging == Some(i);
                 let over = v.dragging.is_some() && !dragging && pointer.is_some_and(|at| r.contains(at));
                 let held = slot.as_ref().map(|s| Some(&s.item) == st.held.as_ref()).unwrap_or(false);
+                let (fill, edge) = match slot {
+                    Some(s) if s.bound() => (BOUND, BOUND_EDGE),
+                    _ if i < crate::models::KEPT_POCKETS => (KEPT, KEPT_EDGE),
+                    _ => (PAPER_DEEP, PAPER_EDGE),
+                };
                 p.rect(
                     r,
                     CornerRadius::same(16),
-                    PAPER_DEEP,
+                    fill,
                     Stroke::new(
                         if over || held { 3.0 } else { 2.0 },
                         if over {
@@ -195,7 +201,7 @@ pub fn bag(ui: &mut Ui, st: &mut State, v: &mut View) {
                         } else if held {
                             GOOD
                         } else {
-                            PAPER_EDGE
+                            edge
                         },
                     ),
                     egui::StrokeKind::Inside,

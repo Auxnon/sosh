@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import app.sosh.data.KeptPockets
 import app.sosh.data.Slot
 import kotlin.math.roundToInt
 
@@ -277,6 +278,11 @@ private fun Pocket(
         picked && drag.from == null -> Accent
         else -> null
     }
+    val (fill, edge) = when {
+        slot?.bound == true -> Bound to BoundEdge
+        i < KeptPockets -> Kept to KeptEdge
+        else -> Paper to PaperEdge
+    }
     Box(Modifier.size(size)) {
         Box(
             Modifier
@@ -284,8 +290,8 @@ private fun Pocket(
                 .onGloballyPositioned { drag.pockets[i] = it.boundsInRoot() }
                 .drawBehind {
                     val r = this.size.minDimension / 2
-                    drawCircle(PaperEdge, r, center.copy(y = center.y + 3.dp.toPx()))
-                    drawCircle(Paper, r)
+                    drawCircle(edge, r, center.copy(y = center.y + 3.dp.toPx()))
+                    drawCircle(fill, r)
                     if (ring != null) drawCircle(ring, r + 1.dp.toPx(), style = Stroke(3.dp.toPx()))
                 }
                 .pointerInput(i, slot != null) {

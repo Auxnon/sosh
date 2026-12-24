@@ -336,7 +336,16 @@ pub struct Slot {
     pub count: i64,
 }
 
+/// The bag's first pockets, kept if you die in the wilderness
+/// (`KEPT_SLOTS` in the server's items.rs).
+pub const KEPT_POCKETS: usize = 3;
+
 impl Slot {
+    /// Bound to whoever has it (`BOUND` in items.rs): kept wherever it is.
+    pub fn bound(&self) -> bool {
+        matches!(item_kind(&self.item), "hyperdoor" | "sign")
+    }
+
     /// How many marbles, for a bag of them (`marbles:<n>`).
     pub fn marbles(&self) -> Option<i64> {
         self.item.strip_prefix("marbles:")?.parse().ok()

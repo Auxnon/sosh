@@ -24,6 +24,12 @@ pub const TEXT: Color32 = Color32::from_rgb(0xF2, 0xEF, 0xFF);
 pub const TEXT_DIM: Color32 = Color32::from_rgb(0xC3, 0xBC, 0xF5);
 pub const PAPER: Color32 = Color32::from_rgb(0xFF, 0xF4, 0xD6);
 pub const PAPER_DEEP: Color32 = Color32::from_rgb(0xF0, 0xDF, 0xB4);
+/// Pockets that are safe if you die in the wilderness (the bag's first
+/// few), and things bound to you, which always are: as the game's own bag.
+pub const KEPT: Color32 = Color32::from_rgb(0xFB, 0xDD, 0x8C);
+pub const KEPT_EDGE: Color32 = Color32::from_rgb(0xC0, 0x8A, 0x2A);
+pub const BOUND: Color32 = Color32::from_rgb(0xDC, 0xCB, 0xFA);
+pub const BOUND_EDGE: Color32 = Color32::from_rgb(0x8E, 0x6A, 0xC8);
 pub const PAPER_EDGE: Color32 = Color32::from_rgb(0xC9, 0xA8, 0x6A);
 pub const INK: Color32 = Color32::from_rgb(0x4A, 0x3B, 0x2A);
 pub const INK_DIM: Color32 = Color32::from_rgb(0x6E, 0x5A, 0x40);
