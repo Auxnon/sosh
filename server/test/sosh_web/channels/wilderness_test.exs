@@ -128,6 +128,8 @@ defmodule SoshWeb.WildernessTest do
     {_, actions, _} = enter("ada", wild)
     ref = push(actions, "strike_action", %{"foe" => 9999})
     assert_reply ref, :error, %{reason: "nothing_there"}
+    ref = push(actions, "catch_action", %{"foe" => 9999})
+    assert_reply ref, :error, %{reason: "nothing_there"}
     ref = push(actions, "eat_action", %{"item" => "wood"})
     assert_reply ref, :error, %{reason: "not_food"}
     ref = push(actions, "eat_action", %{"item" => "carrot"})
@@ -153,15 +155,22 @@ defmodule SoshWeb.WildernessTest do
     assert fall("eve") != a
   end
 
-  test "an empty one is gone half the time, else left for someone to find" do
+  test "an empty one stands a day, then is gone half the time" do
     Wilderness.rig([0.9, 0.9])
     a = fall("ada")
     {:ok, _, _, _} = Players.leave_wild("ada", :alive)
-    settled = fn -> :sys.replace_state(Wilderness, &%{&1 | recent: %{}, sent: %{}}) end
+    settled = fn -> :sys.replace_state(Wilderness, &%{&1 | recent: %{}}) end
+    day = 24 * 60 * 60 * 1000
     settled.()
-    Wilderness.rig([0.7])
     Wilderness.emptied(a)
     :sys.get_state(Wilderness)
+    # (the registry takes a moment to notice)
+    assert Enum.any?(1..100, fn _ -> not Sim.running?(a) or Process.sleep(5) == nil end)
+    # not before its day is up, and then only one time in two
+    Wilderness.rig([0.7])
+    Wilderness.sweep(Lobby.now() + day - 60_000)
+    assert Universes.exists?(a)
+    Wilderness.sweep(Lobby.now() + day + 1000)
     assert Universes.exists?(a)
     Wilderness.rig([0.9, 0.1])
     assert fall("bob") == a
@@ -169,9 +178,9 @@ defmodule SoshWeb.WildernessTest do
     # bob's gone when it goes: he never got out
     {:ok, _} = Players.update_bag("bob", &Universe.bag_give(&1, "hide", 4))
     settled.()
-    Wilderness.rig([0.3])
     Wilderness.emptied(a)
-    :sys.get_state(Wilderness)
+    Wilderness.rig([0.3])
+    Wilderness.sweep(Lobby.now() + day + 1000)
     refute Universes.exists?(a)
     refute Sim.running?(a)
     assert Wilderness.still_in("bob") == nil

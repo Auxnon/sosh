@@ -1727,14 +1727,16 @@ fn a_tree_comes_down_whole() {
     let at = field(&mut s, 6);
     let (x, y) = (at.0 as i32 + 2, at.1 as i32);
     for z in 3..8 {
-        s.terrain.set(x, y, z, WOOD);
-        s.terrain.set(x + 1, y, z + 2, LEAVES);
+        s.terrain.set(x, y, z, if z < 7 { terrain::TRUNK } else { terrain::CROWNS[1] });
     }
     let mut bag = bag_with(&[]);
-    s.dig("p", 0, (x, y, 3), &mut bag).unwrap();
+    // wherever it's cut
+    s.dig("p", 0, (x, y, 5), &mut bag).unwrap();
     assert_eq!(count(&bag, "wood"), 5);
-    assert_eq!(s.terrain.get(x, y, 7), Some(AIR));
-    assert_eq!(s.terrain.get(x + 1, y, 7), Some(AIR));
+    assert!((3..8).all(|z| s.terrain.get(x, y, z) == Some(AIR)));
+    s.terrain.set(x, y, 3, terrain::LOG_Y);
+    s.dig("p", 0, (x, y, 3), &mut bag).unwrap();
+    assert_eq!(count(&bag, "wood"), 6);
     // the way home is nobody's to take apart, and no doors lead out
     let (bx, by) = crate::wild::BALLOON_AT;
     assert_eq!(s.dig("p", 0, (bx, by, crate::wild::START_Z - 1), &mut bag), Err("cannot_dig"));
@@ -1776,4 +1778,62 @@ fn death_takes_only_what_was_found() {
     now[4] = Some(items::Stack { item: "wood".into(), n: 4 });
     now[6] = None;
     assert_eq!(count(&items::after_death(&before, &now), "wood"), 4);
+}
+
+#[test]
+fn a_frog_hops_off_and_is_caught_and_let_go() {
+    let (mut s, _) = wilds(7);
+    let at = field(&mut s, 9);
+    let id = s.put_foe_named("frog", at.0 + 2.0, at.1);
+    let mut bag = bag_with(&[]);
+    let mut t = 0;
+    assert_eq!(s.catch("p", (0.0, 0.0, 1.0), id, &mut bag), Err("out_of_reach"));
+    stand(&mut s, &mut t, 700, at);
+    let f = s.foe(id).unwrap();
+    assert!((f.x - at.0).hypot(f.y - at.1) > 3.0, "it's off");
+    assert_eq!(hp(&s), 100);
+    let near = (f.x - 1.0, f.y, f.z);
+    // nobody hits a frog
+    assert_eq!(s.strike("p", near, id, &mut bag), Err("nothing_there"));
+    s.catch("p", near, id, &mut bag).unwrap();
+    assert!(s.foe(id).is_none());
+    assert_eq!(count(&bag, "frog"), 1);
+    // set down here it's just let go, either way
+    let slot = bag.iter().position(|s| s.is_some()).unwrap();
+    let id = s.drop_stack(0, (60, 60, 3), &mut bag, slot).unwrap();
+    assert_eq!(s.foe(id).unwrap().kind.name, "frog");
+    assert_eq!(count(&bag, "frog"), 0);
+    assert_eq!(s.place(0, (60, 60, 3), "frog", 0, &mut bag), Err("none_left"));
+    s.catch("p", at, id, &mut bag).unwrap();
+    s.place(0, (60, 60, 3), "frog", 0, &mut bag).unwrap();
+    assert_eq!(count(&bag, "frog"), 0);
+    assert!(s.furniture.values().all(|f| f.kind != "frog"));
+}
+
+#[test]
+fn a_frog_at_home_lives_in_an_aquarium() {
+    let mut s = flat();
+    let mut bag = bag_with(&[("frog", 2)]);
+    s.place(0, (4, 4, 0), "frog", 1, &mut bag).unwrap();
+    let id = s.furniture_at(0, (4, 4, 0)).unwrap();
+    assert_eq!(s.furniture[&id].kind, "frog");
+    s.dig("p", 0, (4, 4, 0), &mut bag).unwrap();
+    assert_eq!(count(&bag, "frog"), 2, "it comes back whole");
+    let slot = bag.iter().position(|s| s.is_some()).unwrap();
+    let id = s.drop_stack(0, (5, 4, 0), &mut bag, slot).unwrap();
+    assert_eq!(s.furniture[&id].kind, "frog");
+}
+
+#[test]
+fn mushrooms_need_ground_and_are_walked_through() {
+    let mut s = flat();
+    let mut bag = bag_with(&[("porcini", 2)]);
+    assert_eq!(s.place(0, (4, 4, 3), "porcini", 0, &mut bag), Err("needs_ground"));
+    s.place(0, (4, 4, 0), "porcini", 0, &mut bag).unwrap();
+    assert_eq!(s.terrain.ground(4.0, 4.0, 0.0), Some(0.0));
+    assert!(s.terrain.walkable(4.0, 4.0, 0.0));
+    // it comes up with what it grows on
+    s.dig("p", 0, (4, 4, -1), &mut bag).unwrap();
+    assert_eq!(s.terrain.get(4, 4, 0), Some(AIR));
+    assert_eq!(count(&bag, "porcini"), 2);
 }

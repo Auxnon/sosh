@@ -114,6 +114,24 @@ const GREAT: Kind = Kind {
     loot: &[("horn", 1, 1, 1.0), ("sword", 1, 1, 1.0), ("fang", 4, 6, 1.0), ("hide", 6, 8, 1.0), ("meat", 8, 12, 1.0)],
 };
 
+/// Harmless, and quick only in bursts: it hops off when someone's close, then
+/// sits a while, which is when to catch it (`Sim::catch`).
+const FROG: Kind = Kind {
+    name: "frog",
+    hp: 1,
+    hit: 0,
+    speed: 4.2,
+    sight: 2.6,
+    gives_up: 0.0,
+    reach: 0.0,
+    radius: 0.3,
+    windup_ms: 0,
+    rest_ms: 1800,
+    loot: &[],
+};
+/// Most frogs at once.
+const FROGS: usize = 40;
+
 pub struct Foe {
     pub id: u32,
     pub kind: &'static Kind,
@@ -304,6 +322,9 @@ impl Sim {
                 };
                 self.put_foe(kind, lot.foe_at.0 as f64, lot.foe_at.1 as f64);
             }
+            for &(x, y) in &lot.frogs {
+                self.put_foe(&FROG, x as f64, y as f64);
+            }
             let first = self.wild.as_mut().is_some_and(|w| w.explored.insert((cx, cy)));
             if first && lot.loot < 0.16 && from_start(lot.loot_at) > 8.0 {
                 self.put_loot(lot.loot_at, lot.loot_kind);
@@ -352,7 +373,10 @@ impl Sim {
     }
 
     fn put_foe_at(&mut self, kind: &'static Kind, x: f64, y: f64, z: f64) -> Option<u32> {
-        if self.wild.as_ref()?.foes.len() >= FOES {
+        let frog = kind.name == FROG.name;
+        let alike = |f: &&Foe| (f.kind.name == FROG.name) == frog;
+        let most = if frog { FROGS } else { FOES };
+        if self.wild.as_ref()?.foes.iter().filter(alike).count() >= most {
             return None;
         }
         if !self.terrain.walkable(x, y, z) {
@@ -385,7 +409,7 @@ impl Sim {
     /// Any animal by name, for tests.
     #[cfg(test)]
     pub fn put_foe_named(&mut self, name: &str, x: f64, y: f64) -> u32 {
-        let kind = [&ELK, &BOAR, &SERPENT, &GREAT]
+        let kind = [&ELK, &BOAR, &SERPENT, &GREAT, &FROG]
             .into_iter()
             .find(|k| k.name == name)
             .unwrap();
@@ -466,7 +490,11 @@ impl Sim {
         };
         // it's coming whatever the animals already here
         if let Some(w) = self.wild.as_mut() {
-            w.foes.truncate(FOES - 1);
+            let mut n = 0;
+            w.foes.retain(|f| {
+                n += (f.kind.name != FROG.name) as usize;
+                n < FOES || f.kind.name == FROG.name
+            });
         }
         for go in 0..48 {
             let a = self.rng.next() * std::f64::consts::TAU;
@@ -495,6 +523,12 @@ impl Sim {
             .map(|p| (far(p), p))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if feet.iter().all(|p| far(p) > ASLEEP) {
+            return None;
+        }
+
+        if k.name == FROG.name {
+            let scare = feet.iter().map(|p| (far(p), p)).min_by(|a, b| a.0.total_cmp(&b.0));
+            self.step_frog(f, now_ms, dt, scare.map(|(d, p)| (d, p.1, p.2)));
             return None;
         }
 
@@ -550,6 +584,29 @@ impl Sim {
             }
         }
         None
+    }
+
+    /// A frog's tick: a leap or two away from whoever's near (`scare`: how
+    /// far off, and where), then it has to get its breath back.
+    fn step_frog(&mut self, f: &mut Foe, now_ms: i64, dt: f64, scare: Option<(f64, f64, f64)>) {
+        let k = f.kind;
+        if now_ms < f.round.0 {
+            self.step_to(f, f.heading, k.speed * dt, dt);
+            return;
+        }
+        match scare.filter(|s| s.0 < k.sight) {
+            Some((_, x, y)) if now_ms >= f.rests_until_ms => {
+                let away = (f.y - y).atan2(f.x - x);
+                f.heading = wrap(away + self.rng.next() * 1.6 - 0.8);
+                f.round.0 = now_ms + 500;
+                f.rests_until_ms = now_ms + 500 + k.rest_ms;
+                f.wander = None;
+                f.home = (f.x, f.y);
+            }
+            // sat still, hoping not to be seen
+            Some(_) => {}
+            None => self.roam(f, now_ms, dt),
+        }
     }
 
     /// With nobody to chase, it ambles about where it lives.
@@ -628,7 +685,8 @@ impl Sim {
         let mut w = self.wild.take().ok_or("nothing_there")?;
         let r = (|| {
             let v = w.vitals.get_mut(user).filter(|v| v.hp > 0.0).ok_or("not_in_world")?;
-            let f = w.foes.iter_mut().find(|f| f.id == id).ok_or("nothing_there")?;
+            let f = w.foes.iter_mut().find(|f| f.id == id && f.kind.name != FROG.name);
+            let f = f.ok_or("nothing_there")?;
             let (dx, dy) = (f.x - at.0, f.y - at.1);
             let d = dx.hypot(dy);
             if d > ARM + reach + f.kind.radius || (f.z - at.2).abs() > 3.5 {
@@ -681,6 +739,43 @@ impl Sim {
         Ok(Struck { damage, hp: 0, loot: Some(loot) })
     }
 
+    /// `user`, at `at`, catches frog `id`: into `bag` with it.
+    pub fn catch(&mut self, user: &str, at: (f64, f64, f64), id: u32, bag: &mut Bag) -> R<()> {
+        let w = self.wild.as_mut().ok_or("nothing_there")?;
+        w.vitals.get(user).filter(|v| v.hp > 0.0).ok_or("not_in_world")?;
+        let i = w
+            .foes
+            .iter()
+            .position(|f| f.id == id && f.kind.name == FROG.name)
+            .ok_or("nothing_there")?;
+        let f = &w.foes[i];
+        if (f.x - at.0).hypot(f.y - at.1) > ARM + f.kind.radius || (f.z - at.2).abs() > 2.5 {
+            return Err("out_of_reach");
+        }
+        if items::add(bag, "frog", 1) > 0 {
+            return Err("bag_full");
+        }
+        w.foes.remove(i);
+        self.events.push(Event::FoeGone(id, false));
+        Ok(())
+    }
+
+    /// Let a frog go at cell `p`, or as near as it can sit.
+    pub(super) fn free_frog(&mut self, p: Pos) -> R<u32> {
+        let spots = (-1..=1).flat_map(|y| (-1..=1).map(move |x| (x, y)));
+        let mut spots: Vec<(i32, i32)> = spots.collect();
+        spots.sort_by_key(|(x, y)| x.abs() + y.abs());
+        for (dx, dy) in spots {
+            let (x, y) = ((p.0 + dx) as f64, (p.1 + dy) as f64);
+            if let Some(g) = self.terrain.ground(x, y, p.2 as f64) {
+                if let Some(id) = self.put_foe_at(&FROG, x, y, g) {
+                    return Ok(id);
+                }
+            }
+        }
+        Err("no_room_to_drop")
+    }
+
     /// `user` eats one `item` from `bag`. Their health after.
     pub fn eat(&mut self, user: &str, item: &str, bag: &mut Bag) -> R<u32> {
         let gives = items::food(item).ok_or("not_food")?;
@@ -698,31 +793,27 @@ impl Sim {
         Ok(v.said)
     }
 
-    /// Fell the tree whose trunk `p` is in: all of it from there up into
-    /// the bag at once, as much as fits, and its crown comes down. There's
-    /// no time to take it block by block.
+    /// Fell the tree whose trunk `p` is in, all of it, whatever height it's
+    /// cut at: there's no time to take it block by block. What wood doesn't
+    /// fit the bag is left in a sack where it stood; its crown drops a few
+    /// sticks.
     pub(super) fn fell(&mut self, p: Pos, bag: &mut Bag) -> R<()> {
         if items::room_for(bag, "wood") == 0 {
             return Err("bag_full");
         }
-        let mut z = p.2;
-        while self.terrain.get(p.0, p.1, z) == Some(WOOD) && items::add(bag, "wood", 1) == 0 {
-            self.set_block(0, (p.0, p.1, z), AIR);
-            z += 1;
+        let tree = |s: &Self, z: i32| s.terrain.get(p.0, p.1, z).is_some_and(terrain::is_tree);
+        let mut base = p.2;
+        while tree(self, base - 1) {
+            base -= 1;
         }
-        if self.terrain.get(p.0, p.1, z) == Some(WOOD) {
-            return Ok(()); // no more room: the rest stands
+        let mut n = 0;
+        while tree(self, base + n) {
+            self.set_block(0, (p.0, p.1, base + n), AIR);
+            n += 1;
         }
-        let mut leaves = 0;
-        for (x, y) in (-1..=1).flat_map(|y| (-1..=1).map(move |x| (p.0 + x, p.1 + y))) {
-            for z in p.2.max(z - 3)..=z + 1 {
-                if self.terrain.get(x, y, z) == Some(LEAVES) {
-                    self.set_block(0, (x, y, z), AIR);
-                    leaves += 1;
-                }
-            }
-        }
-        self.leaf_sticks(leaves, bag);
+        self.leaf_sticks(12, bag);
+        let at = (p.0 as f64, p.1 as f64, base as f64);
+        self.give_at_feet(bag, &[("wood".to_string(), n as u16)], 0, at);
         Ok(())
     }
 

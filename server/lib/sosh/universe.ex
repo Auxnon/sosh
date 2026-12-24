@@ -21,6 +21,7 @@ defmodule Sosh.Universe do
   def by_balloon(_u, _at), do: err()
   def over_nothing(_u, _at), do: err()
   def strike(_u, _user, _at, _foe, _bag), do: err()
+  def catch_frog(_u, _user, _at, _frog, _bag), do: err()
   def eat(_u, _user, _item, _bag), do: err()
   def bag_after_death(_before, _now), do: err()
 

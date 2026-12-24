@@ -71,6 +71,35 @@ pub const KINDS: &[Kind] = &[
         carriers: 2,
         itemizable: false,
     },
+    // seats, like the stool (the game sits you on them)
+    Kind {
+        name: "chair",
+        size: (1, 1, 1),
+        slots: 0,
+        carriers: 1,
+        itemizable: true,
+    },
+    Kind {
+        name: "sofa",
+        size: (2, 1, 1),
+        slots: 0,
+        carriers: 2,
+        itemizable: false,
+    },
+    Kind {
+        name: "bookshelf",
+        size: (1, 1, 2),
+        slots: 8,
+        carriers: 2,
+        itemizable: false,
+    },
+    Kind {
+        name: "lamp",
+        size: (1, 1, 2),
+        slots: 0,
+        carriers: 1,
+        itemizable: true,
+    },
     // somewhere to lie down (the game lays you on it)
     Kind {
         name: "bed",
@@ -118,6 +147,15 @@ pub const KINDS: &[Kind] = &[
     // in `Furniture::note`); never built, and it packs back into a bag
     Kind {
         name: "marbles",
+        size: (1, 1, 1),
+        slots: 0,
+        carriers: 1,
+        itemizable: true,
+    },
+    // a frog in its aquarium: what a frog caught in the wilderness is when
+    // set down anywhere else; never built, and it packs back into a bag
+    Kind {
+        name: "frog",
         size: (1, 1, 1),
         slots: 0,
         carriers: 1,
@@ -259,7 +297,10 @@ impl Furniture {
 
     /// Not made of anything, so breaking it gives it back whole.
     pub fn whole(&self) -> bool {
-        matches!(self.kind.as_str(), "sign" | "marbles")
+        match self.kind.as_str() {
+            "sign" | "marbles" => self.note.is_some(),
+            kind => kind == "frog",
+        }
     }
 
     /// Part of where it stands: never broken, picked up or carried.

@@ -57,8 +57,8 @@ use crate::items::{self, Slot};
 use crate::recipes::{self, Made};
 use crate::ships::{self, Helm, Pocket, Pose, Ship, Side};
 use crate::terrain::{
-    self, cell, Island, Pos, Rng, Terrain, AIR, DIRT, FURNITURE, GRASS, LEAVES, POT,
-    SCAFFOLD, STONE, WATER, WOOD,
+    self, cell, Island, Pos, Rng, Terrain, AIR, DIRT, FURNITURE, GRASS, LEAVES, MUSHROOMS,
+    POT, SCAFFOLD, STONE, WATER,
 };
 
 mod wilds;
@@ -798,6 +798,7 @@ impl Sim {
         self.grow();
         // ships first: furniture can be aboard them
         self.ships = saved.ships;
+        self.rerig();
         for mut f in saved.furniture {
             let n = f.info().slots.max(f.slots.len());
             f.slots.resize(n, None);
@@ -851,6 +852,19 @@ impl Sim {
             }
         }
         self.events.clear();
+    }
+
+    /// Ships still under the old slab of canvas get sails, where there's room.
+    fn rerig(&mut self) {
+        for i in 0..self.ships.len() {
+            let Some(new) = self.ships[i].rerigged() else {
+                continue;
+            };
+            let others: Vec<&Ship> = self.ships.iter().filter(|o| o.id != new.id).collect();
+            if !new.collides(&new.pose, &self.terrain, &others) {
+                self.ships[i] = new;
+            }
+        }
     }
 
     // -- crops
@@ -964,7 +978,7 @@ impl Sim {
                 Ok(())
             }
             Some(_) if self.wild.is_some() && wilds::held_fast(p) => Err("cannot_dig"),
-            Some(WOOD) if self.wild.is_some() && on == 0 => self.fell(p, bag),
+            Some(id) if terrain::is_tree(id) => self.fell(p, bag),
             Some(id) => {
                 let item = items::for_block(id).ok_or("cannot_dig")?;
                 if items::room_for(bag, item) == 0 {
@@ -986,8 +1000,13 @@ impl Sim {
                     self.find_marbles(user, bag);
                 }
                 // whatever grew on it goes too
+                let above = (p.0, p.1, p.2 + 1);
                 if on == 0 {
-                    self.uproot((p.0, p.1, p.2 + 1));
+                    self.uproot(above);
+                }
+                if let Some(m) = self.get(on, above).filter(|b| MUSHROOMS.contains(b)) {
+                    self.set_block(on, above, AIR);
+                    items::add(bag, items::for_block(m).expect("they're items"), 1);
                 }
                 Ok(())
             }
@@ -1020,9 +1039,21 @@ impl Sim {
         if self.wild.is_some() && item == "hyperdoor" {
             return Err("no_doors_here");
         }
+        if self.wild.is_some() && item == "frog" {
+            if items::count(bag, item) == 0 {
+                return Err("none_left");
+            }
+            self.free_frog(p)?;
+            items::take(bag, item, 1);
+            return Ok(());
+        }
         if let Some(id) = info.block {
             if !self.free(on, p) {
                 return Err("occupied");
+            }
+            let below = self.get(on, (p.0, p.1, p.2 - 1));
+            if MUSHROOMS.contains(&id) && below.is_none_or(|b| b == WATER || terrain::soft(b)) {
+                return Err("needs_ground");
             }
             if !items::take(bag, item, 1) {
                 return Err("none_left");
@@ -1162,7 +1193,7 @@ impl Sim {
         back.extend(f.slots.iter().flatten().map(|s| (s.item.clone(), s.n)));
         // a sign or a bag of marbles isn't made of anything: breaking it
         // gives it back whole
-        if f.whole() && f.note.is_some() {
+        if f.whole() {
             back.push((f.item(), 1));
         }
         self.remove_furniture(id);
@@ -1201,16 +1232,27 @@ impl Sim {
 
     /// Set the whole stack in `bag[slot]` down at cell `p` of frame `on`
     /// (or the nearest spot with room), falling to whatever is under it: a
-    /// bag of marbles as itself, anything else in a sack. Returns the
-    /// furniture's id.
+    /// bag of marbles as itself, a frog in an aquarium (in the wilderness it
+    /// just hops off), anything else in a sack. Returns the id of whatever
+    /// it became.
     pub fn drop_stack(&mut self, on: u32, p: Pos, bag: &mut Bag, slot: usize) -> R<u32> {
         let st = bag.get(slot).cloned().flatten().ok_or("empty_slot")?;
         if !self.holds(on, p) {
             return Err("edge_of_the_world");
         }
+        if self.wild.is_some() && st.item == "frog" {
+            let id = self.free_frog(p)?;
+            bag[slot] = None;
+            return Ok(id);
+        }
         let marbles = items::marbles_in(&st.item);
-        let kind = furniture::kind(if marbles.is_some() { "marbles" } else { "sack" })
-            .expect("sacks and marbles exist");
+        let frog = st.item == "frog";
+        let kind = furniture::kind(match marbles {
+            Some(_) => "marbles",
+            None if frog => "frog",
+            None => "sack",
+        })
+        .expect("these exist");
         let spot = self.settle(on, p, kind.size, 3).ok_or("no_room_to_drop")?;
         bag[slot] = None;
         let id = self.new_id();
@@ -1218,6 +1260,7 @@ impl Sim {
         f.on = on;
         match marbles {
             Some(n) => f.note = Some(n.to_string()),
+            None if frog => {}
             None => f.slots = vec![Some(st)],
         }
         self.put_furniture(f);
@@ -2249,7 +2292,7 @@ impl Sim {
             .map(|(i, n)| (i.to_string(), n))
             .collect();
         back.extend(f.slots.iter().flatten().map(|s| (s.item.clone(), s.n)));
-        if f.whole() && f.note.is_some() {
+        if f.whole() {
             back.push((f.item(), 1));
         }
         let grips = f.grips.clone();
@@ -3092,7 +3135,7 @@ fn pocket_ground(s: &Ship, x: f64, y: f64, z: f64) -> Option<f64> {
         return None;
     }
     let c = (cell(l.0), cell(l.1), g.round() as i32);
-    let clear = s.get(c) == AIR && s.get((c.0, c.1, c.2 + 1)) == AIR;
+    let clear = terrain::soft(s.get(c)) && terrain::soft(s.get((c.0, c.1, c.2 + 1)));
     clear.then_some(s.pose.z + g)
 }
 

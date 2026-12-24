@@ -32,8 +32,23 @@ defmodule Sosh.World do
     "balloon" => 12,
     "rail" => 13,
     "helm" => 14,
-    # the wilderness's trees and thickets
-    "leaves" => 15
+    # the wilderness's thickets, and its trees: a trunk, its top block
+    # saying what kind
+    "leaves" => 15,
+    "trunk" => 16,
+    "oak" => 17,
+    "pine" => 18,
+    "birch" => 19,
+    # a fallen log, along x or along y
+    "log_x" => 20,
+    "log_y" => 21,
+    "chanterelle" => 22,
+    "porcini" => 23,
+    "fly_agaric" => 24,
+    "ink_cap" => 25,
+    "moonshroom" => 26,
+    "sail" => 27,
+    "rock" => 28
   }
 
   def block_ids, do: @blocks

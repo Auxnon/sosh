@@ -271,6 +271,14 @@ defmodule SoshWeb.ActionChannel do
     |> answer(socket)
   end
 
+  # Catch a frog of the wilderness's (`foe`, its id). Replies {bag}.
+  def handle_in("catch_action", %{"foe" => id}, socket) when is_integer(id) and id >= 0 do
+    with {:ok, bag} <- Sim.catch_frog(u(socket), user(socket), name(socket), id) do
+      {:reply, {:ok, %{bag: bag}}, socket}
+    end
+    |> answer(socket)
+  end
+
   # Eat an `item` from the bag, hurt in the wilderness. Replies {hp, bag}.
   def handle_in("eat_action", %{"item" => item}, socket) when is_binary(item) and byte_size(item) <= 32 do
     with {:ok, hp, bag} <- Sim.eat(u(socket), user(socket), name(socket), item) do

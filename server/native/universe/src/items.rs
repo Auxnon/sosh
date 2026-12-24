@@ -70,6 +70,14 @@ pub const ITEMS: &[ItemInfo] = &[
     block("balloon", terrain::BALLOON),
     block("rail", terrain::RAIL),
     block("helm", terrain::HELM),
+    block("sail", terrain::SAIL),
+    block("rock", terrain::ROCK),
+    // the wilderness's mushrooms, set down anywhere there's ground
+    block("chanterelle", terrain::MUSHROOMS[0]),
+    block("porcini", terrain::MUSHROOMS[1]),
+    block("fly_agaric", terrain::MUSHROOMS[2]),
+    block("ink_cap", terrain::MUSHROOMS[3]),
+    block("moonshroom", terrain::MUSHROOMS[4]),
     plain("carrot"),
     // made things (`recipes`): wood veneered into planks, planks sawn into
     // posts; sheep's wool spun into yarn, yarn woven into cloth
@@ -89,6 +97,8 @@ pub const ITEMS: &[ItemInfo] = &[
     single("spear"),
     single("fang_spear"),
     single("sword"),
+    // caught in the wilderness; set down elsewhere it's in an aquarium
+    furniture("frog", 1),
     // stations that pack into a bag (`recipes::STATIONS`)
     furniture("veneer", 1),
     furniture("bench", 1),
@@ -105,6 +115,8 @@ pub const ITEMS: &[ItemInfo] = &[
         block: None,
         furniture: Some("stool"),
     },
+    furniture("chair", 4),
+    furniture("lamp", 4),
     ItemInfo {
         name: "door",
         stack: 4,
@@ -148,7 +160,15 @@ pub const WEAPONS: &[(&str, u32, f64)] = &[
 pub const FIST: u32 = 1;
 
 /// Food, and how much health it gives back.
-pub const FOOD: &[(&str, u32)] = &[("berries", 12), ("carrot", 15), ("meat", 30)];
+/// Not every mushroom is.
+pub const FOOD: &[(&str, u32)] = &[
+    ("ink_cap", 5),
+    ("chanterelle", 8),
+    ("berries", 12),
+    ("porcini", 14),
+    ("carrot", 15),
+    ("meat", 30),
+];
 
 /// Bound to whoever has them: kept whatever happens in the wilderness.
 pub const BOUND: &[&str] = &["hyperdoor", "sign"];
@@ -295,6 +315,9 @@ pub fn sign_id(name: &str) -> Option<u64> {
 
 /// The item a dug block becomes.
 pub fn for_block(id: u8) -> Option<&'static str> {
+    if matches!(id, terrain::LOG_X | terrain::LOG_Y) {
+        return Some("wood");
+    }
     ITEMS.iter().find(|i| i.block == Some(id)).map(|i| i.name)
 }
 

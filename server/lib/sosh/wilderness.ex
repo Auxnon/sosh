@@ -24,8 +24,10 @@ defmodule Sosh.Wilderness do
   there, and come back to it if it's still standing. If it isn't, they
   never made it out (`still_in/1`).
 
-  **After.** Once everyone has left one it's gone, one time in two; the
-  rest are left standing for someone else to land in.
+  **After.** One everyone has left stands for a day (`@stands_ms`), for
+  whoever was cut off to get back into and for anyone else to land in. Each
+  day it's stood empty it's gone, one time in two (`sweep/1`). While it's
+  empty nothing runs for it: its `Sosh.Sim` stops.
   """
   use GenServer
   import Ecto.Query, only: [from: 2]
@@ -36,10 +38,9 @@ defmodule Sosh.Wilderness do
   @stranger 0.1
   @leftover 0.3
   @gone 0.5
-  # someone who was sent to one may still be on their way in
-  @landing_ms 20_000
-  # most left standing
-  @keep 20
+  # how long one stands empty before it may go
+  @stands_ms 24 * 60 * 60 * 1000
+  @sweep_ms 10 * 60 * 1000
 
   def start_link(_), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
 
@@ -111,6 +112,9 @@ defmodule Sosh.Wilderness do
   @doc "Everyone has left wilderness `u` (its `Sosh.Sim` says so, once each time)."
   def emptied(u), do: GenServer.cast(__MODULE__, {:emptied, u})
 
+  @doc "Clear away those that have stood empty long enough by `now`, half of them. It does this itself every so often."
+  def sweep(now \\ Lobby.now()), do: GenServer.call(__MODULE__, {:sweep, now}, 60_000)
+
   @doc "The next rolls (0..1) it makes, instead of random ones. For tests."
   def rig(rolls), do: GenServer.call(__MODULE__, {:rig, rolls})
 
@@ -119,7 +123,9 @@ defmodule Sosh.Wilderness do
 
   # -- server
 
-  defp fresh, do: %{recent: %{}, sent: %{}, kept: MapSet.new(), rolls: []}
+  # `kept`: each wilderness, and since when it's been empty (or when someone
+  # was last sent to it, if they haven't left yet)
+  defp fresh, do: %{recent: %{}, kept: %{}, rolls: []}
 
   @impl true
   def init(_), do: {:ok, fresh(), {:continue, :load}}
@@ -128,7 +134,14 @@ defmodule Sosh.Wilderness do
   @impl true
   def handle_continue(:load, state) do
     if Application.get_env(:sosh, Universes, [])[:boot] != false do
-      kept = for u <- Universes.list(), Universes.wild?(u), into: MapSet.new(), do: u
+      Process.send_after(self(), :sweep, @sweep_ms)
+      ago = System.os_time(:millisecond) - Lobby.now()
+
+      kept =
+        for {u, saved} <- Universes.saved(), Universes.wild?(u), into: %{} do
+          {u, DateTime.to_unix(saved, :millisecond) - ago}
+        end
+
       {:noreply, %{state | kept: kept}}
     else
       {:noreply, state}
@@ -144,42 +157,51 @@ defmodule Sosh.Wilderness do
     state = %{
       state
       | recent: Map.put(state.recent, from, {to, now}),
-        sent: Map.put(state.sent, to, now),
-        kept: MapSet.delete(state.kept, to)
+        kept: Map.put(state.kept, to, now)
     }
 
     {:reply, to, state}
   end
 
+  def handle_call({:sweep, now}, _, state), do: {:reply, :ok, clear(state, now)}
   def handle_call({:rig, rolls}, _, state), do: {:reply, :ok, %{state | rolls: rolls}}
   def handle_call(:reset, _, _), do: {:reply, :ok, fresh()}
 
   @impl true
   def handle_cast({:emptied, u}, state) do
-    cond do
-      Lobby.list(u) != [] or not Universes.exists?(u) ->
-        {:noreply, state}
-
-      Lobby.now() - Map.get(state.sent, u, Lobby.now() - @landing_ms) < @landing_ms ->
-        {:noreply, %{state | kept: MapSet.put(state.kept, u)}}
-
-      true ->
-        {roll, state} = roll(state)
-
-        if roll < @gone or MapSet.size(state.kept) >= @keep do
-          delete(u)
-
-          {:noreply,
-           %{
-             state
-             | kept: MapSet.delete(state.kept, u),
-               sent: Map.delete(state.sent, u),
-               recent: Map.reject(state.recent, fn {_, {w, _}} -> w == u end)
-           }}
-        else
-          {:noreply, %{state | kept: MapSet.put(state.kept, u)}}
-        end
+    if Lobby.list(u) != [] or not Universes.exists?(u) do
+      {:noreply, state}
+    else
+      # it's saved; whoever comes next starts it again
+      Sim.stop(u)
+      {:noreply, %{state | kept: Map.put(state.kept, u, Lobby.now())}}
     end
+  end
+
+  @impl true
+  def handle_info(:sweep, state) do
+    Process.send_after(self(), :sweep, @sweep_ms)
+    {:noreply, clear(state, Lobby.now())}
+  end
+
+  defp clear(state, now) do
+    due = for {u, since} <- state.kept, now - since >= @stands_ms, Lobby.list(u) == [], do: u
+
+    Enum.reduce(due, state, fn u, state ->
+      {roll, state} = roll(state)
+
+      if roll < @gone do
+        delete(u)
+
+        %{
+          state
+          | kept: Map.delete(state.kept, u),
+            recent: Map.reject(state.recent, fn {_, {w, _}} -> w == u end)
+        }
+      else
+        %{state | kept: Map.put(state.kept, u, now)}
+      end
+    end)
   end
 
   defp pick(from, now, state) do
@@ -195,7 +217,7 @@ defmodule Sosh.Wilderness do
           {Enum.random(busy), state}
         else
           {left, state} = roll(state)
-          kept = if left < @leftover, do: Enum.filter(state.kept, &Universes.exists?/1), else: []
+          kept = if left < @leftover, do: Enum.filter(Map.keys(state.kept), &Universes.exists?/1), else: []
           {if(kept != [], do: Enum.random(kept), else: create()), state}
         end
     end

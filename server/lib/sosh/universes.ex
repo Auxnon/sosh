@@ -36,6 +36,9 @@ defmodule Sosh.Universes do
 
   def list, do: Enum.map(Repo.all(UniverseRecord), &{&1.gx, &1.gy})
 
+  @doc "Every universe and when it was last saved."
+  def saved, do: Enum.map(Repo.all(UniverseRecord), &{{&1.gx, &1.gy}, &1.updated_at})
+
   @doc """
   Add universe `u` to the grid (a no-op if it's there). Neighbours that are
   running open the side facing it.

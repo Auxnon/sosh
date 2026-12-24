@@ -261,6 +261,9 @@ defmodule Sosh.Sim do
   """
   def strike(u, user, name, id), do: call(u, {:strike, user, name, id})
 
+  @doc "`user` catches the wilderness's frog `id`: `{:ok, bag}`."
+  def catch_frog(u, user, name, id), do: call(u, {:catch_frog, user, name, id})
+
   @doc "`user` eats an `item`: `{:ok, health, bag}`."
   def eat(u, user, name, item), do: call(u, {:bag, name, :eat, [user, item]})
 
@@ -299,9 +302,6 @@ defmodule Sosh.Sim do
       sheep: config[:sheep] || 0,
       idle_ms: config[:idle_ms] || 2_000,
       sleep_after_ms: config[:sleep_after_ms] || 10_000,
-      # longer in a wilderness: it may go once it sleeps, and someone cut
-      # off should have a chance to get back in
-      wild_sleep_after_ms: config[:wild_sleep_after_ms] || 45_000,
       save_ms: config[:save_ms],
       empty_since: nil,
       last_ambient: 0,
@@ -456,6 +456,14 @@ defmodule Sosh.Sim do
     result =
       with {:ok, at} <- feet_of(state, user),
            do: with_bag(name, &Universe.strike(state.uni, user, at, id, &1))
+
+    reply(state, result)
+  end
+
+  defp act({:catch_frog, user, name, id}, state) do
+    result =
+      with {:ok, at} <- feet_of(state, user),
+           do: with_bag(name, &Universe.catch_frog(state.uni, user, at, id, &1))
 
     reply(state, result)
   end
@@ -643,10 +651,10 @@ defmodule Sosh.Sim do
         state.empty_since == nil ->
           %{step(state, now, here) | empty_since: now}
 
-        now - state.empty_since >= sleep_after(state) ->
+        now - state.empty_since >= state.sleep_after_ms ->
           Universe.sleep(state.uni, now)
           state = persist(%{state | fresh: MapSet.new()})
-          # which may be the end of it
+          # which starts its last day, perhaps
           if state.kind == "wild", do: Sosh.Wilderness.emptied(state.u)
           state
 
@@ -660,9 +668,6 @@ defmodule Sosh.Sim do
       do: persist(state),
       else: state
   end
-
-  defp sleep_after(%{kind: "wild"} = state), do: state.wild_sleep_after_ms
-  defp sleep_after(state), do: state.sleep_after_ms
 
   # Everyone here, `{id, on, {x, y, z}}`: feet in the world or on a ship.
   defp players(state) do

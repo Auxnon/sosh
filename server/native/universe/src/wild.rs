@@ -12,13 +12,17 @@
 //! whichever way it was walked into, and land that wasn't changed never has
 //! to be saved.
 //!
+//! Trees are bare trunks as far as blocks go: their crowns are for clients to
+//! draw. Among them lie fallen logs, rocks, mushrooms and small ponds.
+//!
 //! The start, where people land, is a clearing in the middle of region
 //! (0, 0) with the balloon home moored in it.
 
 use std::collections::HashMap;
 
 use crate::terrain::{
-    Pos, Rng, AIR, BALLOON, CHUNK, CHUNK_VOLUME, DECK, DIRT, GRASS, LEAVES, PATH, RAIL, STONE, WOOD,
+    Pos, Rng, AIR, BALLOON, CHUNK, CHUNK_VOLUME, CROWNS, DECK, DIRT, GRASS, LEAVES, LOG_X, LOG_Y,
+    MUSHROOMS, PATH, RAIL, ROCK, STONE, TRUNK, WATER,
 };
 
 /// Blocks along a tile's side.
@@ -79,6 +83,28 @@ fn hash(seed: u64, a: i32, b: i32, salt: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
+}
+
+/// Blocks along the side of a square with a pond in it, perhaps.
+const POND: i32 = 48;
+
+struct Pond {
+    x: i32,
+    y: i32,
+    r: f64,
+    phase: f64,
+}
+
+impl Pond {
+    fn from(&self, x: i32, y: i32) -> f64 {
+        ((x - self.x) as f64).hypot((y - self.y) as f64)
+    }
+
+    /// Inside its bank, which wanders a little.
+    fn wet(&self, x: i32, y: i32) -> bool {
+        let a = ((y - self.y) as f64).atan2((x - self.x) as f64);
+        self.from(x, y) < self.r + 0.5 * (a * 3.0 + self.phase).sin()
+    }
 }
 
 /// Uniform in [0, 1), the same for the same place and salt.
@@ -282,10 +308,8 @@ impl Gen {
         r[(y.rem_euclid(SPAN) / TILE) as usize][(x.rem_euclid(SPAN) / TILE) as usize]
     }
 
-    /// The height feet stand at on the bare ground at (x, y): low rolling
-    /// hills, never more than a step from one cell to the next, and level
-    /// round the start.
-    pub fn height(&self, x: i32, y: i32) -> i32 {
+    /// The lie of the land before the start and the ponds level it.
+    fn hills(&self, x: i32, y: i32) -> f64 {
         const L: i32 = 14;
         let (ix, iy) = (x.div_euclid(L), y.div_euclid(L));
         let s = |v: i32| {
@@ -296,11 +320,47 @@ impl Gen {
         let at = |a, b| chance(self.seed, a, b, 3);
         let low = at(ix, iy) * (1.0 - tx) + at(ix + 1, iy) * tx;
         let high = at(ix, iy + 1) * (1.0 - tx) + at(ix + 1, iy + 1) * tx;
-        let hills = (low * (1.0 - ty) + high * ty) * 4.0;
+        (low * (1.0 - ty) + high * ty) * 4.0
+    }
+
+    /// The pond near (x, y), if one is: at most one to a square of `POND`
+    /// blocks, far enough inside it that they never meet, and none near the
+    /// start.
+    fn pond(&self, x: i32, y: i32) -> Option<Pond> {
+        let (ix, iy) = (x.div_euclid(POND), y.div_euclid(POND));
+        let c = |salt| chance(self.seed, ix, iy, salt);
+        if c(50) >= 0.7 {
+            return None;
+        }
+        let p = Pond {
+            x: ix * POND + 16 + (c(51) * 16.0) as i32,
+            y: iy * POND + 16 + (c(52) * 16.0) as i32,
+            r: 2.0 + c(53) * 1.8,
+            phase: c(54) * std::f64::consts::TAU,
+        };
+        (p.from(START.0, START.1) > 42.0).then_some(p)
+    }
+
+    /// Water lies at (x, y), a block down from the land round it.
+    pub fn wet(&self, x: i32, y: i32) -> bool {
+        self.pond(x, y).is_some_and(|p| p.wet(x, y))
+    }
+
+    /// The height feet stand at on the bare ground at (x, y): low rolling
+    /// hills, never more than a step from one cell to the next, and level
+    /// round the start and each pond.
+    pub fn height(&self, x: i32, y: i32) -> i32 {
+        let hills = self.hills(x, y);
+        let toward = |level: f64, k: f64| level + (hills - level) * k.clamp(0.0, 1.0);
         let away = ((x - START.0) as f64).hypot((y - START.1) as f64);
-        let level = START_Z as f64 + 0.5;
-        let k = ((away - 9.0) / 14.0).clamp(0.0, 1.0);
-        (level + (hills - level) * k).floor() as i32
+        let h = match self.pond(x, y) {
+            Some(p) => {
+                let level = self.hills(p.x, p.y).floor() + 0.5;
+                toward(level, (p.from(x, y) - p.r - 1.0) / 11.0)
+            }
+            None => toward(START_Z as f64 + 0.5, (away - 9.0) / 14.0),
+        };
+        h.floor() as i32
     }
 
     /// Chunk `key`, or None outside the wilderness.
@@ -314,8 +374,8 @@ impl Gen {
             let (lx, ly, lz) = (x - bx, y - by, z - bz);
             if (0..CHUNK).contains(&lx) && (0..CHUNK).contains(&ly) && (0..CHUNK).contains(&lz) {
                 let i = (lx + ly * CHUNK + lz * CHUNK * CHUNK) as usize;
-                // trunks and balloons win over leaves
-                if b != LEAVES || c[i] == AIR {
+                // undergrowth goes where there's nothing else
+                if (b != LEAVES && !MUSHROOMS.contains(&b)) || c[i] == AIR {
                     c[i] = b;
                 }
             }
@@ -328,8 +388,10 @@ impl Gen {
                     for lx in 0..TILE {
                         let (x, y) = (x0 + lx, y0 + ly);
                         let h = self.height(x, y);
+                        let wet = self.wet(x, y);
                         for z in BOTTOM..h {
                             let b = match h - 1 - z {
+                                0 if wet => WATER,
                                 0 if on_path(&t, lx, ly) => PATH,
                                 0 => GRASS,
                                 1 | 2 => DIRT,
@@ -354,69 +416,125 @@ impl Gen {
         if near(x0 + 2, y0 + 2, 9) && !t.contains(&F) {
             return; // the start's clearing is clear
         }
-        let paths = t.iter().filter(|e| **e == P).count();
+        let paths = t.contains(&P);
         let open = t.contains(&O);
-        if paths == 0 && !open {
-            let kind = roll(10);
-            let (cx, cy) = (
-                x0 + 1 + (roll(11) * 2.0) as i32,
-                y0 + 1 + (roll(12) * 2.0) as i32,
-            );
-            let h = self.height(cx, cy);
-            if kind < 0.82 {
-                self.tree(cx, cy, h, 5 + (roll(13) * 2.0) as i32, put);
-            } else if kind < 0.9 {
-                boulder(cx, cy, h, roll(13) < 0.5, put);
+        let forest = !paths && !open;
+        let dry = |x: i32, y: i32| {
+            !near(x, y, 7) && self.pond(x, y).is_none_or(|p| p.from(x, y) > p.r + 1.2)
+        };
+        // a cell of the tile's quarter `q` (0..4), by `salt`
+        let in_quarter = |q: i32, salt: u64| {
+            let (a, b) = ((roll(salt) * 2.0) as i32, (roll(salt + 1) * 2.0) as i32);
+            (x0 + (q % 2) * 2 + a, y0 + (q / 2) * 2 + b)
+        };
+        let kind = roll(10);
+        let mut log = false;
+        if forest && kind < 0.85 {
+            // a tree, and often another across from it
+            let q = (roll(11) * 4.0) as i32;
+            for (n, q) in [q, 3 - q].into_iter().enumerate() {
+                let (x, y) = in_quarter(q, 40 + 2 * n as u64);
+                if (n == 0 || roll(15) < 0.6) && dry(x, y) {
+                    self.tree(x, y, put);
+                }
             }
-        } else if open && roll(10) < 0.12 {
-            let (cx, cy) = (x0 + 1, y0 + 2);
-            boulder(cx, cy, self.height(cx, cy), roll(13) < 0.3, put);
+        } else if forest && kind < 0.93 {
+            log = self.log(x0, y0, dry(x0 + 1, y0 + 1) && dry(x0 + 3, y0 + 3), put);
+        } else if !paths && (forest || kind < 0.2) {
+            let (x, y) = in_quarter((roll(11) * 4.0) as i32, 40);
+            if dry(x, y) {
+                put(x, y, self.height(x, y), ROCK);
+                // a bigger one behind it now and then
+                let x = x0 + (x + 1 - x0) % TILE;
+                if roll(13) < 0.35 && dry(x, y) {
+                    let h = self.height(x, y);
+                    for z in h - 1..=h + (roll(16) < 0.4) as i32 {
+                        put(x, y, z, STONE);
+                    }
+                }
+            }
         }
-        // undergrowth, thicker away from paths and open ground: low enough
-        // to climb, or a thicket to go round or cut through
+        // trees along paths, and where clearings meet the forest
+        if !forest && t.contains(&F) {
+            for (n, (lx, ly)) in [(0, 0), (3, 0), (0, 3), (3, 3)].into_iter().enumerate() {
+                let (east, north) = (t[if lx == 3 { 0 } else { 2 }], t[if ly == 3 { 1 } else { 3 }]);
+                let (x, y) = (x0 + lx, y0 + ly);
+                if (east == F || north == F) && roll(60 + n as u64) < 0.45 && dry(x, y) {
+                    self.tree(x, y, put);
+                }
+            }
+        }
+        // undergrowth, thicker away from paths and open ground: bushes, low
+        // enough to climb or a thicket to go round, and mushrooms, which like
+        // a rotting log best
         let thick = if open {
             0.02
-        } else if paths > 0 {
-            0.07
+        } else if paths {
+            0.06
         } else {
-            0.1
+            0.09
+        };
+        let spores = if log {
+            0.3
+        } else if forest {
+            0.04
+        } else {
+            0.012
         };
         for ly in 0..TILE {
             for lx in 0..TILE {
                 let (x, y) = (x0 + lx, y0 + ly);
-                if on_path(t, lx, ly) || near(x, y, 7) {
+                if on_path(t, lx, ly) || near(x, y, 7) || self.wet(x, y) {
                     continue;
                 }
+                let h = self.height(x, y);
                 let r = chance(self.seed, x, y, 14);
                 if r < thick {
-                    let h = self.height(x, y);
                     put(x, y, h, LEAVES);
-                    if r < thick * 0.35 {
+                    if r < thick * 0.25 {
                         put(x, y, h + 1, LEAVES);
                     }
+                } else if r < thick + spores {
+                    put(x, y, h, mushroom(chance(self.seed, x, y, 17)));
                 }
             }
         }
     }
 
-    /// A tree rooted at (x, y), its trunk `tall` blocks: a crown over it,
-    /// high enough to walk under.
-    fn tree(&self, x: i32, y: i32, h: i32, tall: i32, put: &mut impl FnMut(i32, i32, i32, u8)) {
-        for z in h..h + tall {
-            put(x, y, z, WOOD);
+    /// A tree rooted at (x, y): a trunk, and at its top what kind it is,
+    /// mostly the same as those round it.
+    fn tree(&self, x: i32, y: i32, put: &mut impl FnMut(i32, i32, i32, u8)) {
+        let own = chance(self.seed, x, y, 21);
+        let of = if own < 0.7 {
+            chance(self.seed, x.div_euclid(24), y.div_euclid(24), 22)
+        } else {
+            (own - 0.7) / 0.3
+        };
+        let kind = (of * 3.0) as usize;
+        let tall = [4, 6, 5][kind] + (chance(self.seed, x, y, 13) * 3.0) as i32;
+        let h = self.height(x, y);
+        for z in h..h + tall - 1 {
+            put(x, y, z, TRUNK);
         }
-        for dy in -1..=1i32 {
-            for dx in -1..=1i32 {
-                let corner = dx != 0 && dy != 0;
-                for (k, z) in (h + tall - 2..=h + tall).enumerate() {
-                    let top = k == 2;
-                    let bare = corner && (top || chance(self.seed, x + dx, y + dy, 20 + k as u64) < 0.4);
-                    if !bare {
-                        put(x + dx, y + dy, z, LEAVES);
-                    }
-                }
-            }
+        put(x, y, h + tall - 1, CROWNS[kind]);
+    }
+
+    /// A fallen log across the tile at (x0, y0), if the ground under it is
+    /// `dry` and level. Whether it's there.
+    fn log(&self, x0: i32, y0: i32, dry: bool, put: &mut impl FnMut(i32, i32, i32, u8)) -> bool {
+        let long = 3 + (chance(self.seed, x0, y0, 18) * 2.0) as i32;
+        let along = chance(self.seed, x0, y0, 19) < 0.5;
+        let cells: Vec<(i32, i32)> = (0..long)
+            .map(|i| if along { (x0 + i, y0 + 1) } else { (x0 + 2, y0 + i) })
+            .collect();
+        let h = self.height(cells[0].0, cells[0].1);
+        if !dry || cells.iter().any(|c| self.height(c.0, c.1) != h) {
+            return false;
         }
+        for (x, y) in cells {
+            put(x, y, h, if along { LOG_X } else { LOG_Y });
+        }
+        true
     }
 
     /// What might be found in the chunk column (cx, cy), and what lives
@@ -428,7 +546,24 @@ impl Gen {
                 cy * CHUNK + 1 + (chance(self.seed, cx, cy, salt + 1) * 14.0) as i32,
             )
         };
+        // frogs: two by each pond, on this chunk's side of it, and the odd
+        // one anywhere
+        let mut frogs = Vec::new();
+        let mine = |x: i32, y: i32| x.div_euclid(CHUNK) == cx && y.div_euclid(CHUNK) == cy;
+        let near = self.pond(cx * CHUNK, cy * CHUNK).filter(|p| mine(p.x, p.y));
+        if let Some(p) = near {
+            let first = (chance(self.seed, cx, cy, 38) * 8.0) as i32;
+            let round = (0..8).map(|i| (first + i * 3) as f64 * std::f64::consts::FRAC_PI_4);
+            let spots = round.map(|a| {
+                let d = p.r + 1.6;
+                (p.x + (a.cos() * d).round() as i32, p.y + (a.sin() * d).round() as i32)
+            });
+            frogs.extend(spots.filter(|s| mine(s.0, s.1)).take(2));
+        } else if chance(self.seed, cx, cy, 39) < 0.15 {
+            frogs.push(at(56));
+        }
         Lot {
+            frogs,
             foe_at: at(30),
             foe: chance(self.seed, cx, cy, 32),
             foe_kind: chance(self.seed, cx, cy, 33),
@@ -440,6 +575,7 @@ impl Gen {
 }
 
 pub struct Lot {
+    pub frogs: Vec<(i32, i32)>,
     pub foe_at: (i32, i32),
     pub foe: f64,
     pub foe_kind: f64,
@@ -465,14 +601,11 @@ fn on_path(t: &Tile, lx: i32, ly: i32) -> bool {
         || (t[3] == P && mx && ly < 2)
 }
 
-fn boulder(x: i32, y: i32, h: i32, big: bool, put: &mut impl FnMut(i32, i32, i32, u8)) {
-    put(x, y, h - 1, STONE);
-    put(x, y, h, STONE);
-    if big {
-        put(x, y, h + 1, STONE);
-        put(x + 1, y, h - 1, STONE);
-        put(x + 1, y, h, STONE);
-    }
+/// A mushroom's kind, by a roll of 0..1.
+fn mushroom(roll: f64) -> u8 {
+    let share = [0.28, 0.5, 0.72, 0.9, 1.0];
+    let i = share.iter().position(|s| roll < *s).unwrap_or(0);
+    MUSHROOMS[i]
 }
 
 /// The balloon home's blocks: a decked basket with a rail, open to the
@@ -609,6 +742,62 @@ mod tests {
             assert!(of_balloon((BALLOON_AT.0, BALLOON_AT.1, START_Z - 1)));
             assert!(!of_balloon((START.0, START.1, START_Z - 1)));
         }
+    }
+
+    #[test]
+    fn the_woods_are_full_of_things() {
+        let mut n: HashMap<u8, i32> = HashMap::new();
+        for seed in 0..3 {
+            let mut g = Gen::new(seed);
+            for cy in 3..9 {
+                for cx in 3..9 {
+                    for b in g.chunk((cx, cy, 0)).unwrap().iter() {
+                        *n.entry(*b).or_default() += 1;
+                    }
+                    for b in g.chunk((cx, cy, -1)).unwrap().iter() {
+                        *n.entry(*b).or_default() += 1;
+                    }
+                }
+            }
+        }
+        let many = |b: u8| n.get(&b).copied().unwrap_or(0) as f64 / 108.0;
+        println!("{n:?}");
+        let trees: f64 = CROWNS.iter().map(|c| many(*c)).sum();
+        assert!(trees > 14.0, "{trees} trees a chunk");
+        for b in MUSHROOMS.into_iter().chain(CROWNS).chain([LOG_X, LOG_Y, ROCK, WATER, LEAVES]) {
+            assert!(many(b) > 0.1, "{b}: {}", many(b));
+        }
+    }
+
+    #[test]
+    fn ponds_lie_level_with_frogs_beside_them() {
+        let mut t = Terrain::wild(3);
+        t.ensure_near(100.0, 100.0, 6);
+        let g = Gen::new(3);
+        let (mut water, mut frogs) = (0, 0);
+        for y in 40..160 {
+            for x in 40..160 {
+                if !g.wet(x, y) {
+                    continue;
+                }
+                water += 1;
+                let h = g.height(x, y);
+                assert_eq!(t.get(x, y, h - 1), Some(WATER));
+                assert_eq!(t.get(x, y, h), Some(AIR));
+                for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+                    assert_eq!(g.height(x + dx, y + dy), h, "it would spill");
+                }
+            }
+        }
+        for cy in 3..9 {
+            for cx in 3..9 {
+                for (x, y) in g.lot(cx, cy).frogs {
+                    frogs += 1;
+                    assert!(!g.wet(x, y));
+                }
+            }
+        }
+        assert!(water > 20 && frogs > 3, "{water} {frogs}");
     }
 
     #[test]

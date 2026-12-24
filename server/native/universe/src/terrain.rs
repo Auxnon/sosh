@@ -45,6 +45,32 @@ pub const RAIL: u8 = 13;
 pub const HELM: u8 = 14;
 /// Trees' crowns and thickets; the wilderness's.
 pub const LEAVES: u8 = 15;
+/// A tree's trunk. Its topmost block is one of `CROWNS` instead, which says
+/// what grows there: the crown itself takes no cells, clients draw it.
+pub const TRUNK: u8 = 16;
+/// Oak, pine, birch.
+pub const CROWNS: [u8; 3] = [17, 18, 19];
+/// A fallen log, lying along x or along y.
+pub const LOG_X: u8 = 20;
+pub const LOG_Y: u8 = 21;
+/// Mushrooms, one block id a kind (`items::ITEMS` names them): walked
+/// through, and in need of something to stand on.
+pub const MUSHROOMS: [u8; 5] = [22, 23, 24, 25, 26];
+/// A ship's canvas: hung in upright sheets, whose free corners clients cut
+/// away, so a stair of it is a taut triangle.
+pub const SAIL: u8 = 27;
+/// A lone rock, to sit on.
+pub const ROCK: u8 = 28;
+
+/// Any of a standing tree.
+pub fn is_tree(id: u8) -> bool {
+    id == TRUNK || CROWNS.contains(&id)
+}
+
+/// Nothing to a body: walked through, never stood on.
+pub fn soft(id: u8) -> bool {
+    id == AIR || MUSHROOMS.contains(&id)
+}
 
 pub type Pos = (i32, i32, i32);
 
@@ -200,7 +226,7 @@ impl Terrain {
         let stop = bz - 24;
         while bz >= stop {
             match self.get(cx, cy, bz)? {
-                AIR => bz -= 1,
+                b if soft(b) => bz -= 1,
                 WATER => return None,
                 _ => return Some(bz as f64 + 1.0),
             }
@@ -214,7 +240,8 @@ impl Terrain {
             return false;
         };
         let (cx, cy, gz) = (cell(x), cell(y), g as i32);
-        self.get(cx, cy, gz) == Some(AIR) && self.get(cx, cy, gz + 1) == Some(AIR)
+        let clear = |z| self.get(cx, cy, z).is_some_and(soft);
+        clear(gz) && clear(gz + 1)
     }
 
     /// Every cell holding one of `ids`.

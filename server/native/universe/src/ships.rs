@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::terrain::{
-    cell, Pos, Terrain, AIR, BALLOON, DECK, HALF, HELM, HULL, RAIL, STONE, WATER, WOOD, Z_MAX,
+    cell, soft, Pos, Terrain, AIR, BALLOON, DECK, HALF, HELM, HULL, RAIL, SAIL, STONE, WATER, WOOD, Z_MAX,
     Z_MIN,
 };
 
@@ -235,9 +235,16 @@ mod cells {
 }
 
 /// The ship every universe starts with: a hull, a deck with rails (open
-/// amidships to step aboard), the helm at the stern, and a balloon on four
-/// masts.
+/// amidships to step aboard), the helm at the stern, and one mast with a
+/// mainsail aft of it and a jib before it, triangles both, high enough to
+/// walk under.
 pub fn standard_blocks() -> BTreeMap<Pos, u8> {
+    let mut b = hull_blocks();
+    b.extend(rig());
+    b
+}
+
+fn hull_blocks() -> BTreeMap<Pos, u8> {
     let mut b = BTreeMap::new();
     for x in -2..=2 {
         b.insert((x, 0, -3), HULL);
@@ -263,6 +270,32 @@ pub fn standard_blocks() -> BTreeMap<Pos, u8> {
         b.insert((4, y, 0), RAIL);
     }
     b.insert((-3, 0, 0), HELM);
+    b
+}
+
+/// The mast and what hangs from it.
+fn rig() -> BTreeMap<Pos, u8> {
+    let mut b = BTreeMap::new();
+    for z in 0..=8 {
+        b.insert((1, 0, z), WOOD);
+    }
+    for z in 3..=7 {
+        for x in z - 7..=0 {
+            b.insert((x, 0, z), SAIL);
+        }
+    }
+    for z in 3..=5 {
+        for x in 2..=7 - z {
+            b.insert((x, 0, z), SAIL);
+        }
+    }
+    b
+}
+
+/// What ships were rigged with before they had sails: four masts under a
+/// flat slab of canvas.
+fn old_rig() -> BTreeMap<Pos, u8> {
+    let mut b = BTreeMap::new();
     for (x, y) in [(-2, -1), (-2, 1), (2, -1), (2, 1)] {
         for z in 0..=2 {
             b.insert((x, y, z), WOOD);
@@ -329,6 +362,24 @@ impl Ship {
         Ship::new(id, standard_blocks(), pose)
     }
 
+    /// This ship with sails in place of the old slab of canvas; None if it
+    /// hasn't the whole of the old rig, as built.
+    pub fn rerigged(&self) -> Option<Ship> {
+        let old = old_rig();
+        if !old.iter().all(|(p, b)| self.get(*p) == *b) {
+            return None;
+        }
+        let mut s = self.clone();
+        for p in old.keys() {
+            s.blocks.remove(p);
+        }
+        // whatever's been put where the mast or a sail would go stays
+        for (p, b) in rig() {
+            s.blocks.entry(p).or_insert(b);
+        }
+        Some(s)
+    }
+
     pub fn get(&self, p: Pos) -> u8 {
         self.blocks.get(&p).copied().unwrap_or(AIR)
     }
@@ -371,7 +422,7 @@ impl Ship {
         let top = (l.2 + 0.01).floor() as i32;
         (top - 6..=top)
             .rev()
-            .find(|&z| self.get((cx, cy, z)) != AIR)
+            .find(|&z| !soft(self.get((cx, cy, z))))
             .map(|z| z as f64 + 1.0)
     }
 
@@ -575,6 +626,26 @@ pub fn wrap(a: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_old_slab_of_canvas_becomes_sails() {
+        let mut blocks = hull_blocks();
+        blocks.extend(old_rig());
+        blocks.insert((-1, -1, 0), POT_ABOARD);
+        let mut old = Ship::new(1, blocks, Pose::default());
+        let new = old.rerigged().unwrap();
+        assert!(!new.blocks.values().any(|b| *b == BALLOON));
+        assert_eq!(new.get((-1, -1, 0)), POT_ABOARD);
+        let mut want = standard_blocks();
+        want.insert((-1, -1, 0), POT_ABOARD);
+        assert_eq!(new.blocks, want);
+        // one somebody's changed is left as they have it
+        old.set((0, 0, 3), AIR);
+        assert!(old.rerigged().is_none());
+        assert!(Ship::standard(2, Pose::default()).rerigged().is_none());
+    }
+
+    const POT_ABOARD: u8 = crate::terrain::POT;
     use crate::terrain::{islands, Terrain, STONE};
 
     fn sky() -> Terrain {
@@ -685,12 +756,12 @@ mod tests {
     fn standing_on_deck() {
         let s = Ship::standard(1, Pose::new(10.0, 10.0, 5.0, std::f64::consts::FRAC_PI_2));
         // a quarter turn: local +x (ahead) is world +y
-        let on = s.underfoot((10.0, 11.0, 5.0)).expect("on deck");
-        assert!((on.0 - 1.0).abs() < 1e-9 && on.1.abs() < 1e-9 && on.2 == 0.0);
+        let on = s.underfoot((10.0, 13.0, 5.0)).expect("on deck");
+        assert!((on.0 - 3.0).abs() < 1e-9 && on.1.abs() < 1e-9 && on.2 == 0.0);
         assert_eq!(s.underfoot((10.0, 30.0, 5.0)), None, "off the bow");
-        assert_eq!(s.underfoot((10.0, 11.0, 20.0)), None, "well above it");
-        // on top of the balloon
-        assert_eq!(s.underfoot((10.0, 11.0, 9.8)).map(|l| l.2), Some(5.0));
+        assert_eq!(s.underfoot((10.0, 13.0, 20.0)), None, "well above it");
+        // on top of the jib
+        assert_eq!(s.underfoot((10.0, 13.0, 9.8)).map(|l| l.2), Some(5.0));
         assert_eq!(s.get(cell_of(s.pose.to_local(s.center_of((-3, 0, 0))))), HELM);
     }
 

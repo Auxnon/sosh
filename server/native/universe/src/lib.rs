@@ -487,6 +487,16 @@ fn eat(env: Env, u: Uni, user: String, item: String, bag: BagTerm) -> NifResult<
     })
 }
 
+/// `user`, at `at`, catches frog `id`: `{:ok, bag}`.
+#[rustler::nif]
+fn catch_frog(env: Env, u: Uni, user: String, at: Feet, id: u32, bag: BagTerm) -> NifResult<Term> {
+    let mut b = bag_in(bag);
+    Ok(match lock(&u)?.catch(&user, at, id, &mut b) {
+        Ok(()) => (ok(), bag_out(b)).encode(env),
+        Err(e) => fail(env, e),
+    })
+}
+
 /// The bag of someone who died in the wilderness with `now`, having gone in
 /// with `before` (`items::after_death`).
 #[rustler::nif]

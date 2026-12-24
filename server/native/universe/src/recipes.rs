@@ -110,10 +110,17 @@ pub const STEPS: &[Step] = &[
     step("dresser", &[("plank", 4), ("post", 2), ("stone", 2)], 1, BENCH, Assemble),
     step("table", &[("plank", 2), ("post", 4)], 1, BENCH, Assemble),
     step("stool", &[("plank", 1), ("post", 2)], 1, BENCH, Assemble),
+    step("chair", &[("plank", 2), ("post", 2)], 1, BENCH, Assemble),
+    step("sofa", &[("plank", 3), ("post", 2), ("cloth", 2)], 1, BENCH, Assemble),
+    step("bookshelf", &[("plank", 5)], 1, BENCH, Assemble),
+    step("lamp", &[("post", 2), ("cloth", 1)], 1, BENCH, Assemble),
     step("wardrobe", &[("plank", 6), ("post", 2), ("stone", 1)], 1, BENCH, Assemble),
     step("bed", &[("plank", 1), ("post", 4), ("cloth", 3)], 1, BENCH, Assemble),
     step("door", &[("plank", 3)], 1, BENCH, Assemble),
     step("hyperdoor", &[("plank", 4), ("stone", 6)], 1, BENCH, Assemble),
+    // a rock to sit on, and canvas for a ship
+    step("rock", &[("stone", 2)], 1, None, Assemble),
+    step("sail", &[("cloth", 1)], 4, None, Assemble),
     // weapons, for the wilderness: a club by hand, spears at the bench.
     // Swords are only ever found
     step("club", &[("wood", 3)], 1, None, Assemble),
@@ -447,7 +454,7 @@ mod tests {
         }
         // every kind that's built has a recipe; the rest aren't made
         for k in furniture::KINDS {
-            let made = !matches!(k.name, "hyperexit" | "sign" | "marbles" | "sack");
+            let made = !matches!(k.name, "hyperexit" | "sign" | "marbles" | "sack" | "frog");
             assert_eq!(making(k.name).is_some(), made, "{}", k.name);
         }
         // the first station is made by hand from raw blocks alone
