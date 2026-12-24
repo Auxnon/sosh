@@ -101,7 +101,7 @@ function Pane.draw(w)
 	if APP.me ~= nil then
 		online = online + 1
 	end
-	local sub = "universe " .. universe_key(APP.universe) .. " - " .. tostring(online) .. " here"
+	local sub = universe_name(APP.universe) .. " - " .. tostring(online) .. " here"
 	if PHX.state ~= "open" then
 		sub = "connecting..."
 	end

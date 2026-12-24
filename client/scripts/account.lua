@@ -655,7 +655,7 @@ function Account.enter(s, u)
 		for i = 1, #list do
 			chat_message(list[i], true)
 		end
-		add_chat(nil, "in " .. s.name .. " (universe " .. universe_key(u) .. ")", C_OK)
+		add_chat(nil, "in " .. s.name .. " (" .. universe_name(u) .. ")", C_OK)
 	end
 	SERVER.on["message"] = function(m)
 		chat_message(m, false)

@@ -825,6 +825,134 @@ def sheep_mesh(woolly):
     return merge(*parts)
 
 
+def wild_models():
+    """The wilderness's animals (scripts/wild.lua): each faces +X, feet at
+    z = 0, built on the engine's 1/16 steps."""
+    s = 1 / 16
+
+    def b(cx, cy, hx, hy, z0, z1, uv, top=None):
+        t = (top[0] * s, top[1] * s) if top else None
+        return box(cx * s, cy * s, hx * s, hy * s, z0 * s, z1 * s, uv, top=t)
+
+    bone, bone_dk = (232, 220, 190, 255), (196, 178, 140, 255)
+
+    # elk: taller than us, a dark neck and a rack of antlers
+    im, uv = atlas(
+        swatch("speckle", (142, 98, 62, 255), (122, 82, 52, 255)),
+        swatch("speckle", (86, 58, 42, 255), (68, 46, 34, 255)),
+        swatch("speckle", bone, bone_dk),
+        eyes((86, 58, 42, 255), (240, 214, 120, 255)),
+        swatch("speckle", (214, 190, 150, 255), (196, 170, 128, 255)),
+    )
+    parts = [b(-1, 0, 10, 5, 15, 25, uv(0), top=(9, 4)), b(-11, 0, 1, 3, 19, 24, uv(4))]
+    for lx in (-8, 6):
+        for ly in (-3, 3):
+            parts.append(b(lx, ly, 1.5, 1.5, 0, 16, uv(1)))
+    parts.append(b(10, 0, 3, 3, 19, 31, uv(1), top=(2, 2)))
+    parts.append(b(14, 0, 5, 2, 28, 33, uv(1)))
+    parts.append(b(12, 0, 2, 2.5, 29, 32, uv(3)))
+    for side in (-1, 1):
+        parts.append(b(10, side * 4, 1, 2, 32, 34, uv(1)))  # an ear
+        parts.append(b(10, side * 5, 1, 4, 34, 36, uv(2)))  # antlers: out, then up
+        parts.append(b(10, side * 8, 1, 1, 35, 43, uv(2)))
+        parts.append(b(13, side * 7, 3, 1, 36, 38, uv(2)))
+        parts.append(b(15, side * 7, 1, 1, 37, 42, uv(2)))
+        parts.append(b(10, side * 5, 1, 1, 36, 40, uv(2)))
+    save_model("elk", merge(*parts), im)
+
+    # boar: low and wide, a bristling back and tusks
+    im, uv = atlas(
+        swatch("speckle", (92, 74, 66, 255), (70, 54, 50, 255)),
+        swatch("speckle", (52, 40, 40, 255), (38, 30, 32, 255)),
+        swatch("speckle", bone, bone_dk),
+        eyes((92, 74, 66, 255), (230, 70, 50, 255)),
+        swatch("speckle", (168, 116, 108, 255), (130, 84, 80, 255)),
+    )
+    parts = [b(-1, 0, 9, 5, 4, 14, uv(0), top=(8, 4)), b(-1, 0, 8, 1, 14, 17, uv(1), top=(6, 1))]
+    for lx in (-7, 5):
+        for ly in (-3, 3):
+            parts.append(b(lx, ly, 1.5, 1.5, 0, 5, uv(1)))
+    parts.append(b(10, 0, 4, 4, 5, 13, uv(3), top=(3, 3)))
+    parts.append(b(15, 0, 2, 2, 5, 9, uv(4)))
+    for side in (-1, 1):
+        parts.append(b(14, side * 3, 1, 1, 6, 11, uv(2)))
+        parts.append(b(8, side * 4, 1, 1, 12, 15, uv(1)))
+    save_model("boar", merge(*parts), im)
+
+    # serpent: coils behind, the neck reared, a flat head
+    im, uv = atlas(
+        swatch("speckle", (72, 118, 66, 255), (44, 84, 54, 255)),
+        swatch("plank", (196, 190, 120, 255), (160, 150, 88, 255)),
+        swatch("speckle", bone, bone_dk),
+        eyes((72, 118, 66, 255), (250, 200, 40, 255)),
+        swatch("speckle", (190, 50, 60, 255), (150, 34, 46, 255)),
+    )
+    parts = []
+    # its body winds away behind, thinner and thinner
+    winds = ((-2, 3, 5), (-9, 5, 5), (-15, 1, 4), (-20, -4, 4), (-26, -5, 3), (-31, -1, 3), (-35, 2, 2), (-39, 1, 1))
+    for x, y, r in winds:
+        parts.append(b(x, y, r, r, 0, r * 2, uv(0), top=(r - 0.5, r - 0.5)))
+    belly = lambda n: uv(1)(n) if n == "front" else uv(0)(n)
+    parts.append(b(3, 0, 4, 4, 0, 10, belly))
+    parts.append(b(4, 0, 3, 3, 10, 20, belly))
+    parts.append(b(8, 0, 6, 5, 20, 25, uv(3), top=(4, 4)))
+    parts.append(b(16, 0, 3, 1, 20, 21, uv(4)))
+    for side in (-1, 1):
+        parts.append(b(13, side * 3, 1, 1, 16, 20, uv(2)))
+    save_model("serpent", merge(*parts), im)
+
+    # the great beast: four blocks high, all shoulder, horns and jaw
+    im, uv = atlas(
+        swatch("speckle", (50, 44, 58, 255), (34, 30, 42, 255)),
+        swatch("speckle", (30, 26, 36, 255), (20, 18, 26, 255)),
+        swatch("speckle", bone, bone_dk),
+        eyes((50, 44, 58, 255), (255, 84, 32, 255)),
+        swatch("speckle", (120, 34, 34, 255), (84, 22, 26, 255)),
+        swatch("speckle", (84, 74, 66, 255), (62, 54, 50, 255)),
+    )
+    parts = [
+        b(-14, 0, 18, 13, 20, 42, uv(0), top=(14, 11)),
+        b(8, 0, 14, 18, 22, 54, uv(0), top=(11, 14)),
+        b(4, 0, 16, 5, 52, 60, uv(5), top=(8, 3)),
+        b(-36, 0, 6, 3, 28, 34, uv(1)),
+        b(26, 0, 10, 10, 32, 50, uv(3), top=(8, 8)),
+        b(36, 0, 6, 7, 34, 42, uv(0)),
+        b(33, 0, 8, 7, 28, 33, uv(4)),
+    ]
+    for ly in (-14, 14):
+        parts.append(b(12, ly, 6, 6, 0, 30, uv(1), top=(7, 7)))
+        parts.append(b(16, ly, 8, 6, 0, 5, uv(5)))
+    for ly in (-9, 9):
+        parts.append(b(-22, ly, 5, 5, 0, 24, uv(1), top=(6, 6)))
+        parts.append(b(-19, ly, 7, 5, 0, 4, uv(5)))
+    for side in (-1, 1):
+        parts.append(b(26, side * 13, 3, 5, 44, 50, uv(2)))
+        parts.append(b(29, side * 17, 3, 3, 48, 60, uv(2), top=(2, 2)))
+        parts.append(b(33, side * 17, 3, 2, 57, 62, uv(2), top=(2, 1)))
+        for x in (33, 39):
+            parts.append(b(x, side * 6, 1, 1, 32, 37, uv(2)))
+    for x in (-24, -14, -4):
+        parts.append(b(x, 0, 2, 2, 40, 50, uv(2), top=(0.5, 0.5)))
+    save_model("great_beast", merge(*parts), im)
+
+
+def eyes(skin, glow):
+    """A swatch of `skin` with two glowing eyes: on a head's front, and near
+    enough on its sides."""
+    im = Image.new("RGBA", (8, 8), skin)
+    for x in (1, 6):
+        im.putpixel((x, 2), glow)
+        im.putpixel((x, 3), glow)
+    for x in range(8):
+        im.putpixel((x, 7), tuple(int(c * 0.7) for c in skin[:3]) + (255,))
+    return im
+
+
+def save_model(name, mesh, im):
+    pos, uvs, idx = mesh
+    write_glb(ASSETS / f"{name}.glb", pos, uvs, idx, png_bytes(im))
+
+
 def below_model(name, base, speckle, seed):
     """What lies far below the islands: a wide flat grid at z = 0, its
     texture repeated once a cell (the engine has no wrapping UVs)."""
@@ -1115,6 +1243,7 @@ def main():
     write_glb(ASSETS / "sheep.glb", pos, uvs, idx, png_bytes(sheep_texture()))
     pos, uvs, idx = sheep_mesh(False)
     write_glb(ASSETS / "sheep_shorn.glb", pos, uvs, idx, png_bytes(sheep_texture()))
+    wild_models()
     book_model()
     for stage in range(4):
         pos, uvs, idx = carrot_mesh(stage)

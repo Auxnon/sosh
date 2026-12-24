@@ -9,6 +9,7 @@ HUD_BTN_H = 18
 HUD_ROWS = 7
 HUD_ROWS_APP = 3
 HINT = "enter: chat  wasd: walk  1-5: tool  z/x: pick  r: turn  i: bag  o: book  b: helm  h: helper  f: look  g: pose/drop  7-0: emote  q/e: look"
+HINT_WILD = "enter: chat  wasd: walk  1-5: tool  space or click: strike  v: eat  i: bag  o: book  q/e: look"
 HINT_HELM = "at the helm: w/s ahead/astern  a/d turn  space/c up/down  b: let go"
 TOOL_W = 60
 PICK_W = 72
@@ -132,6 +133,8 @@ function hud_layout()
 	L.hint_text = HINT
 	if Ships.piloted_by(APP.my_id) ~= nil then
 		L.hint_text = HINT_HELM
+	elseif Wild.on then
+		L.hint_text = HINT_WILD
 	end
 	-- key hints mean nothing on a phone
 	L.hint = not APP.embedded and UI.text_w(L.hint_text) <= VIEW_W - PAD * 4
@@ -163,7 +166,7 @@ function hud_hit(x, y)
 	if L.pane_w > 0 and x >= VIEW_W then
 		return true
 	end
-	if Web.hit(x, y) then
+	if Web.hit(x, y) or Wild.hit(x, y, L) then
 		return true
 	end
 	if y < L.top_h then
@@ -231,6 +234,7 @@ function draw_world_labels()
 	for i = 1, #signs do
 		table.insert(labels, signs[i])
 	end
+	Wild.labels(labels)
 	-- insertion sort by depth (p[3]), farthest first; there are only a few
 	for i = 2, #labels do
 		local l = labels[i]
@@ -245,6 +249,8 @@ function draw_world_labels()
 		local l = labels[i]
 		if l.cow ~= nil then
 			Herd.moo_bubble(l.p)
+		elseif l.foe ~= nil then
+			Wild.foe_bar(l.foe, l.p)
 		elseif l.text ~= nil then
 			draw_tag(l.text, l.p, l.col or C_ACCENT)
 		else
@@ -281,7 +287,7 @@ function draw_hud()
 	local label = "connecting..."
 	local col = C_ACCENT
 	if st == "open" then
-		label = "universe " .. universe_key(APP.universe)
+		label = universe_name(APP.universe)
 		col = C_OK
 	elseif st == "waiting" then
 		label = "reconnecting in " .. tostring(flr(PHX.retry_in / FPS) + 1) .. "s"
@@ -310,6 +316,7 @@ function draw_hud()
 		draw_chat(L)
 	end
 	if APP.me ~= nil and not book then
+		Wild.draw(L)
 		draw_toolbar(L)
 		draw_buttons(L)
 		Station.draw(L)
@@ -705,9 +712,21 @@ function Choice.box()
 	if w > VIEW_W - PAD * 4 then
 		w = VIEW_W - PAD * 4
 	end
+	-- something said over the question (Wick, wild.lua)
+	local said = c.lines or {}
+	for i = 1, #said do
+		local lw = UI.text_w(said[i]) + PAD * 4
+		if lw > w then
+			w = lw
+		end
+	end
+	if w > VIEW_W - PAD * 4 then
+		w = VIEW_W - PAD * 4
+	end
 	local B = {}
 	B.w = w
-	B.h = LH + 14 + PAD * 4
+	B.said = #said * LH
+	B.h = B.said + LH + 14 + PAD * 4
 	B.x = flr((VIEW_W - w) / 2)
 	B.y = flr(gui.h / 3)
 	return B
@@ -734,8 +753,12 @@ function Choice.draw()
 	local B = Choice.box()
 	UI.panel(B.x, B.y, B.w, B.h)
 	UI.text(c.title, B.x + PAD * 2, B.y + PAD * 2, C_TEXT)
+	local said = c.lines or {}
+	for i = 1, #said do
+		UI.text(said[i], B.x + PAD * 2, B.y + PAD * 2 + LH * i, C_DIM)
+	end
 	local bx = B.x + PAD
-	local by = B.y + LH + PAD * 3
+	local by = B.y + B.said + LH + PAD * 3
 	local chosen = nil
 	for i = 1, #c.opts do
 		local o = c.opts[i]
@@ -765,6 +788,12 @@ function choice_made(kind, opt, data)
 			return
 		end
 		Station.finish_choice(opt, data)
+	elseif kind == "wick" then
+		Wild.answer(opt)
+	elseif kind == "leap" then
+		if opt == "jump" and APP.me ~= nil and Wild.may_leap(APP.me) then
+			Wild.leap(APP.me, data[1], data[2])
+		end
 	elseif kind == "break" then
 		if opt == "break" then
 			break_action(data)

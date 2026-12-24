@@ -45,6 +45,17 @@ ITEM_COLORS = {
 	stool = "C4966A",
 	sign = "E8D8A8",
 	marbles = "5C8EE0",
+	hyperdoor = "8E6AE0",
+	stick = "8A6238",
+	berries = "C03A5A",
+	meat = "C8584A",
+	hide = "A07A54",
+	fang = "F0EAD6",
+	horn = "D8C8A0",
+	club = "8A6238",
+	spear = "A87848",
+	fang_spear = "A87848",
+	sword = "C8D0DC",
 	plank = "C4966A",
 	post = "A87848",
 	wool = "F4F0E6",
@@ -88,10 +99,63 @@ function Icons.draw(im, item, x, y, u)
 			im:rect(gx, y + u, u, 6 * u, "C4B4DC")
 		end
 		im:rect(x, y + 6 * u, 8 * u, u, "C4B4DC")
+	elseif name == "stick" or name == "spear" or name == "fang_spear" or name == "club" or name == "sword" then
+		Icons.weapon(im, name, x, y, u, c)
+	elseif name == "berries" then
+		im:rect(x + 3 * u, y, 2 * u, 2 * u, "5C9A4A")
+		im:rrect(x, y + 2 * u, 4 * u, 4 * u, 2 * u, c)
+		im:rrect(x + 4 * u, y + 2 * u, 4 * u, 4 * u, 2 * u, c)
+		im:rrect(x + 2 * u, y + 4 * u, 4 * u, 4 * u, 2 * u, "A02A48")
+	elseif name == "meat" then
+		im:rrect(x, y + u, 6 * u, 6 * u, 2 * u, c)
+		im:rect(x + 2 * u, y + 3 * u, 2 * u, 2 * u, "F0B8A0")
+		im:rect(x + 5 * u, y + 3 * u, 3 * u, 2 * u, "F4ECDC")
+	elseif name == "hide" then
+		im:rect(x + u, y + u, 6 * u, 6 * u, c)
+		im:rect(x, y, 2 * u, 2 * u, c)
+		im:rect(x + 6 * u, y, 2 * u, 2 * u, c)
+		im:rect(x, y + 6 * u, 2 * u, 2 * u, c)
+		im:rect(x + 6 * u, y + 6 * u, 2 * u, 2 * u, c)
+		im:rect(x + 3 * u, y + 2 * u, 2 * u, 4 * u, "7E5C3C")
+	elseif name == "fang" or name == "horn" then
+		im:rect(x + 2 * u, y, 4 * u, 3 * u, c)
+		im:rect(x + 3 * u, y + 3 * u, 3 * u, 2 * u, c)
+		im:rect(x + 4 * u, y + 5 * u, 2 * u, 2 * u, c)
+		im:rect(x + 5 * u, y + 7 * u, u, u, c)
+		im:rect(x + 2 * u, y, 4 * u, u, "B89A6A")
 	else
 		im:rrect(x, y, 8 * u, 8 * u, u, c)
 	end
 end
+
+-- Weapons point up to the right, a square at a time.
+function Icons.weapon(im, name, x, y, u, c)
+	for i = 0, 7 do
+		im:rect(x + i * u, y + (7 - i) * u, u, u, c)
+	end
+	if name == "club" then
+		im:rrect(x + 4 * u, y, 4 * u, 4 * u, u, c)
+	elseif name == "spear" then
+		im:rect(x + 5 * u, y, 3 * u, 3 * u, "8A90A0")
+	elseif name == "fang_spear" then
+		im:rect(x + 5 * u, y, 3 * u, 3 * u, "F0EAD6")
+		im:rect(x + 4 * u, y + 2 * u, 2 * u, 2 * u, "A07A54")
+	elseif name == "sword" then
+		for i = 3, 6 do
+			im:rect(x + i * u, y + (6 - i) * u, u, u, "F2F6FA")
+		end
+		im:rect(x, y + 6 * u, 2 * u, 2 * u, "7A4A2A")
+		im:rect(x + u, y + 4 * u, u, u, "D6B25C")
+		im:rect(x + 3 * u, y + 6 * u, u, u, "D6B25C")
+	end
+end
+
+-- pockets that are safe if we die in the wilderness (the first few), and
+-- things that always are (bound to us)
+C_KEPT = "FBDD8C"
+C_KEPT_EDGE = "C08A2A"
+C_BOUND = "DCCBFA"
+C_BOUND_EDGE = "8E6AC8"
 
 LONG_PRESS = 0.45 -- seconds held still before a slot's menu opens
 PULL_MAX = 7 -- gui pixels a pressed slot tugs toward the pointer, at most
@@ -302,8 +366,16 @@ function Bag.grid(title, slots, x, y, w, h, src)
 		if ring ~= nil then
 			gui:rrect(sx - 1, sy - 1, SLOT_W, SLOT_H, 4, ring)
 		end
-		UI.paper(sx, sy, SLOT_W - 2, SLOT_H - 4, 4)
 		local s = slots[i]
+		if src == "bag" and s[1] ~= nil and Bag.is_bound(s[1]) then
+			gui:rrect(sx, sy + 2, SLOT_W - 2, SLOT_H - 4, 4, C_BOUND_EDGE)
+			gui:rrect(sx, sy, SLOT_W - 2, SLOT_H - 4, 4, C_BOUND)
+		elseif src == "bag" and i <= (Bag.kept or 3) then
+			gui:rrect(sx, sy + 2, SLOT_W - 2, SLOT_H - 4, 4, C_KEPT_EDGE)
+			gui:rrect(sx, sy, SLOT_W - 2, SLOT_H - 4, 4, C_KEPT)
+		else
+			UI.paper(sx, sy, SLOT_W - 2, SLOT_H - 4, 4)
+		end
 		if s[1] ~= nil and not dragged then
 			local ox = 0
 			local oy = 0
@@ -315,10 +387,21 @@ function Bag.grid(title, slots, x, y, w, h, src)
 			Bag.draw_stack(s, sx + ox, sy + oy)
 			if over and d == nil then
 				Bag.tip = Bag.tip_for(s)
+				if src == "bag" and Bag.is_bound(s[1]) then
+					Bag.tip = Bag.tip .. " (bound to you)"
+				elseif src == "bag" and i <= (Bag.kept or 3) then
+					Bag.tip = Bag.tip .. " (safe pocket)"
+				end
 			end
 		end
 	end
 	return hover
+end
+
+-- Whether an item stays with us whatever happens in the wilderness.
+function Bag.is_bound(item)
+	local info = Furn.item(item)
+	return info ~= nil and info.bound == true
 end
 
 -- A stack's swatch and count, in a slot-sized box at (sx, sy).
@@ -347,7 +430,15 @@ function Bag.tip_for(s)
 	if name == "sign" then
 		return "a pinned message: place it like furniture"
 	end
-	return name .. " x" .. tostring(s[2])
+	local info = Furn.item(s[1])
+	local note = ""
+	if info ~= nil and info.damage ~= nil then
+		note = ", hits for " .. tostring(info.damage)
+	elseif info ~= nil and info.heals ~= nil then
+		note = ", mends " .. tostring(info.heals)
+	end
+	local pretty = Recipes.pretty(name)
+	return pretty .. " x" .. tostring(s[2]) .. note
 end
 
 -- How long the press `p` has been held, in seconds.
@@ -511,6 +602,11 @@ function Bag.tap(src, i, L)
 	elseif L.box ~= nil then
 		box_action("stash_action", L.box.id, i - 1)
 	else
+		local info = Furn.item(s[1])
+		if Wild.on and info ~= nil and info.heals ~= nil then
+			Wild.eat(s[1])
+			return
+		end
 		pick_build_item(s[1])
 	end
 end
@@ -575,6 +671,9 @@ function Bag.open_menu(src, i, x, y)
 		elseif info ~= nil and (info.block ~= nil or info.furniture ~= nil) then
 			table.insert(opts, "hold")
 		end
+		if Wild.on and info ~= nil and info.heals ~= nil then
+			table.insert(opts, "eat")
+		end
 		if (marbles ~= nil and marbles > 1) or (marbles == nil and s[2] > 1) then
 			table.insert(opts, "split")
 		end
@@ -629,6 +728,8 @@ function Bag.choose(mn, what)
 		box_action("take_action", Bag.box, i - 1)
 	elseif what == "put in" then
 		box_action("stash_action", Bag.box, i - 1)
+	elseif what == "eat" then
+		Wild.eat(Bag.slots[i][1])
 	elseif what == "hold" then
 		pick_build_item(Bag.slots[i][1])
 	elseif what == "collect" then

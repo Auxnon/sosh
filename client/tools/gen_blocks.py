@@ -268,7 +268,27 @@ def helm():
     return im
 
 
+def leaves():
+    """The wilderness's trees: clumps of leaves, deep shade between them."""
+    im = mottled((38, 74, 44, 255), (54, 98, 52, 255), (74, 122, 60, 255), 61, cells=4, fine=16)
+    r = rng(613)
+    for _ in range(46):
+        # a leaf: two lit pixels over a dark one
+        x, y = r(N), r(N)
+        c = ((94, 146, 70, 255), (82, 132, 62, 255), (112, 158, 78, 255))[r(3)]
+        put(im, x, y, c)
+        put(im, x + 1, y, shade(c, 0.9))
+        put(im, x + 1, y + 1, (32, 62, 40, 255))
+    for _ in range(14):
+        x, y = r(N), r(N)
+        put(im, x, y, (26, 52, 36, 255))
+        put(im, x + 1, y, (26, 52, 36, 255))
+        put(im, x, y + 1, (30, 58, 38, 255))
+    return im
+
+
 TILES = {
+    "leaves": leaves,
     "grass": grass,
     "dirt": dirt,
     "stone": stone,

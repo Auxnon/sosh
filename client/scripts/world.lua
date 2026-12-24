@@ -44,6 +44,9 @@ function world_below(kind)
 		BELOW:kill()
 		BELOW = nil
 	end
+	if kind == "wild" then
+		return -- nothing's below the wilderness
+	end
 	local model = "sea"
 	if kind == "land" then
 		model = "land"

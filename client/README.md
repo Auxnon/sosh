@@ -9,7 +9,7 @@ behave identically.
 client/
   scripts/   Lua (silt): main (app, network), tools (keys, pointer), hud, phx,
              avatar, world, blocks, farm, carry, furniture, ships (and
-             helpers), bag, ui, util
+             helpers), wild (the wilderness), bag, ui, util
   assets/    generated models (.glb) and tile textures
   tools/     gen_assets.py — regenerates assets/, the player and faces from the
              old web client's front/public/models/player.glb and faces.png
@@ -427,6 +427,19 @@ Inside a server, the client also joins two channels for its universe:
     The wallet holds them as a number, up to 999,999,999: the join reply's
     `wallet`, and `wallet_action` (as `wallet` on `user:<id>`) moves them.
     In the game: the bag panel's wallet row, or `/marbles [in | out n]`.
+  - The wilderness (`scripts/wild.lua`; `Sosh.Wilderness`). `fall_action`
+    (`at`, over nothing, `from`, where you last stood) falls out of a
+    universe over wild land and replies `universe`, the wilderness you're in
+    now: join it like any other (its `kind` is `wild`). Its join reply has
+    `wild`: `foes`, everyone's `health`, `max`, `due_ms` until the great
+    beast, and where the `balloon` is. There, `strike_action` (`foe`)
+    replies `damage`, `hp`, `loot` (if that killed it) and `bag`;
+    `eat_action` (`item`) replies `hp` and `bag`; `escape_action`, by the
+    balloon, replies the `universe` you're back in. Broadcasts: `foes`
+    (rows), `foe`, `foe_strike` (it's drawing back), `foe_gone`, `health`,
+    `beast` (`due_ms`, nil once it's here) and `fell` (`user_id`, `to`,
+    `lost`): they died, and are back in `to`. Only chunks near someone
+    exist; ask again for what `get_chunks` leaves out.
   - `helm_action` takes the helm we stand at or lets go; `steer` (`helm`
     [thrust, turn, lift], each -1..1) flies the ship.
 

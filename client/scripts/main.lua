@@ -89,6 +89,7 @@ function main()
 	Furn.init()
 	Ships.init()
 	Helpers.init()
+	Wild.init()
 	Bag.init()
 	Recipes.init()
 	Book.init()
@@ -215,6 +216,14 @@ function universe_key(u)
 	return tostring(u[1]) .. "," .. tostring(u[2])
 end
 
+-- The wilderness is off the grid (Sosh.Universes.wild?).
+function universe_name(u)
+	if u[1] >= 1000000 then
+		return "the wilderness"
+	end
+	return "universe " .. universe_key(u)
+end
+
 -- Join universe `u`'s channels, leaving the ones we were in, with nothing
 -- of the last universe left in view.
 function enter_universe(u)
@@ -254,6 +263,7 @@ function clear_world()
 	Furn.init()
 	Ships.init()
 	Helpers.init()
+	Wild.init()
 	Station.reset()
 	Bag.box = nil
 	while #APP.order > 0 do
@@ -285,10 +295,11 @@ function bind_lobby(ch)
 			APP.me.on = on
 			APP.me.wait = reply["local"]
 		end
+		Wild.arrive(APP.me)
 		APP.sent_on = nil
 		APP.sent_at = 0
 		if APP.server == nil then
-			add_chat(nil, "in universe " .. universe_key(APP.universe), C_OK)
+			add_chat(nil, "in " .. universe_name(APP.universe), C_OK)
 		end
 	end
 	ch.on_error = function(reply)
@@ -427,13 +438,19 @@ function bind_actions(ch)
 		Furn.sync(reply.furniture or {}, reply.sites or {})
 		Ships.sync(reply.ships or {})
 		Helpers.sync(reply.helpers or {})
+		-- the wilderness's animals, our health, the beast (wild.lua)
+		Wild.sync(reply.wild)
+		Bag.kept = 3
+		if reply.catalog ~= nil and reply.catalog.kept_slots ~= nil then
+			Bag.kept = reply.catalog.kept_slots
+		end
 		-- and who carries what, and what the universe lets anyone carry
 		Carry.set_carryable(reply.carryable or {})
 		Carry.sync(reply.held or {})
 	end
 	ch.on["block_changed"] = function(p)
 		local pos = p.position
-		Blocks.set(pos[1], pos[2], pos[3], p.block)
+		Blocks.edit(pos[1], pos[2], pos[3], p.block)
 	end
 	ch.on["crop"] = function(p)
 		Farm.set(p.position, p.stage)
@@ -449,6 +466,13 @@ function bind_actions(ch)
 	end
 	ch.on["sheep"] = on_sheep
 	ch.on["wool"] = Flock.wool
+	ch.on["foes"] = Wild.rows
+	ch.on["foe"] = Wild.put_foe
+	ch.on["foe_gone"] = Wild.foe_gone
+	ch.on["foe_strike"] = Wild.struck
+	ch.on["health"] = Wild.health
+	ch.on["beast"] = Wild.beast
+	ch.on["fell"] = Wild.fell
 	ch.on["encumbered"] = Carry.encumbered
 	ch.on["carry"] = function(p)
 		Carry.set(p)
@@ -710,6 +734,9 @@ function world_frame()
 		end
 		request_chunks(cx, cy)
 	end
+	if Wild.on and APP.me ~= nil then
+		Blocks.forget_far(APP.me.x, APP.me.y)
+	end
 
 	local me = APP.me
 	if me ~= nil then
@@ -743,7 +770,7 @@ function world_frame()
 		if Ships.piloted_by(APP.my_id) ~= nil then
 			steer_ship(me)
 		end
-		if LOBBY.joined then
+		if LOBBY.joined and me.leap == nil then
 			local since = U.clock - APP.sent_at
 			local moving = me.vx ~= 0 or me.vy ~= 0
 			if motion_changed(me) and since >= MOVE_MIN_GAP then
@@ -767,6 +794,7 @@ function world_frame()
 	Helpers.update(U.dt)
 	Herd.update(me)
 	Flock.update()
+	Wild.update(me)
 	Carry.update()
 	Dust.update(U.dt)
 	Chips.update(U.dt)
@@ -819,6 +847,9 @@ function place_camera(x, y, z)
 	local dist = CAM.dist
 	if APP ~= nil and APP.me ~= nil and APP.me.on ~= nil and dist < SHIP_CAM_DIST then
 		dist = SHIP_CAM_DIST
+	end
+	if Wild.on then
+		dist = Wild.cam_dist(x, y, focus_z, fx, fy, fz, dist)
 	end
 	CAM.x = x - fx * dist
 	CAM.y = y - fy * dist

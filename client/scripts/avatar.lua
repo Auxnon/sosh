@@ -46,6 +46,7 @@ Avatar.__index = Avatar
 AV_SPEED = 4.2 -- tiles a second
 AV_TURN = 11 -- rate the remaining turn is taken at, per second
 AV_GRAVITY = 72 -- tiles a second, per second
+AV_LEAP_GRAVITY = 26 -- falling out of a universe, slower: it's a long way
 AV_CORRECT = 9 -- rate the drift from the owner's position is fixed at, per second
 AV_SNAP = 4 -- tiles adrift before jumping there instead
 AV_ACCEL = 20 -- the path's speed up, tiles a second, per second
@@ -121,6 +122,8 @@ function Avatar.new(id, name, x, y, z, face, anim, character)
 	a.climb_wall = false -- a full block (a scramble), not the smooth ground
 	-- digging: {t = seconds in, at = {x, y, z} the block's middle} (dig.lua)
 	a.dig = nil
+	-- fallen off a universe: {t, from, vx, vy} (wild.lua)
+	a.leap = nil
 	a.hex = U.hex_for(id)
 	a.character = character
 	a:spawn()
@@ -254,6 +257,7 @@ function Avatar:teleport(x, y, z)
 	self.y = y
 	self.z = z
 	self.vz = 0
+	self.leap = nil
 	self.on = nil
 	self.wait = nil
 	self.ex = 0
@@ -374,11 +378,23 @@ function Avatar:step(wx, wy, dt)
 		if self.tx ~= nil then
 			return false
 		end
+		-- along whichever way is free; `along` how much of it that leaves
+		local along = 0
 		if wx ~= 0 and Avatar.walkable(nx, self.y, self.z) then
 			ny = self.y
+			along = math.abs(wx)
 		elseif wy ~= 0 and Avatar.walkable(self.x, ny, self.z) then
 			nx = self.x
-		else
+			along = math.abs(wy)
+		end
+		-- walked straight at an edge, not along it, we may go over
+		if along * along < (wx * wx + wy * wy) * 0.25 then
+			Wild.at_edge(self, wx, wy, dt)
+			if self.leap ~= nil then
+				return false
+			end
+		end
+		if along == 0 then
 			return false
 		end
 	end
@@ -455,6 +471,21 @@ function Avatar:update(dt)
 		end
 	end
 
+	-- off the edge of the universe: down, whatever's there
+	local leap = self.leap
+	if leap ~= nil then
+		leap.t = leap.t + dt
+		self.vz = self.vz - AV_LEAP_GRAVITY * dt
+		self.x = self.x + leap.vx * dt
+		self.y = self.y + leap.vy * dt
+		self.z = self.z + self.vz * dt
+		self.bx = self.x
+		self.by = self.y
+		self:age_bubbles()
+		self:pose()
+		return
+	end
+
 	if not self:ride() then
 		self:age_bubbles()
 		self:pose()
@@ -508,7 +539,7 @@ function Avatar:update(dt)
 	local stepping = false
 	if (wx ~= 0 or wy ~= 0) and self.anim == 0 then
 		stepping = self:step(wx, wy, dt)
-		if not stepping then
+		if not stepping and self.leap == nil then
 			-- walled in: give up and stand
 			self:stop()
 		end

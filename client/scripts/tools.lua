@@ -83,6 +83,15 @@ function world_keys(me)
 	if key("b", true) then
 		helm_pressed(me)
 	end
+	if Wild.on then
+		if key("space", true) then
+			Wild.strike_near(me)
+		end
+		if key("v", true) then
+			local food = Wild.food()
+			Wild.eat(food)
+		end
+	end
 	for i = 1, #EMOTES do
 		if key(EMOTE_KEYS[i], true) then
 			do_emote(EMOTES[i])
@@ -304,6 +313,8 @@ function world_pointer(me)
 	local station = nil
 	local breakable = nil
 	local site = nil
+	local foe = nil
+	local keeper = false
 	-- heavy furniture being finished: aimed as the build tool aims
 	local placing = Station.placing
 	if placing ~= nil then
@@ -314,6 +325,10 @@ function world_pointer(me)
 		local d = 64
 		if hit ~= nil then
 			d = hit.dist
+		end
+		foe = Wild.under_ray(CAM.x, CAM.y, CAM.z, m.vx, m.vy, m.vz, d)
+		if Wild.on and tool ~= "place" then
+			keeper = Wild.is_balloon(hit) or Helpers.under_ray(CAM.x, CAM.y, CAM.z, m.vx, m.vy, m.vz, d) ~= nil
 		end
 		if tool == "walk" then
 			sheep = Flock.under_ray(CAM.x, CAM.y, CAM.z, m.vx, m.vy, m.vz, d)
@@ -468,6 +483,19 @@ function world_pointer(me)
 	if not UI.tapped or over_hud or not APP.press_world then
 		return
 	end
+	if me.leap ~= nil then
+		return
+	end
+	-- whatever's in hand, a foe under the pointer is there to be hit
+	if foe ~= nil then
+		Wild.attack(me, foe)
+		return
+	end
+	Wild.chase = nil
+	if keeper then
+		Wild.talk()
+		return
+	end
 	if helper ~= nil then
 		call_helper(helper.id)
 		return
@@ -485,6 +513,14 @@ function world_pointer(me)
 		return
 	end
 	if hit == nil then
+		-- out over the drop: down there is the wilderness
+		if tool == "walk" then
+			local drop = Wild.drop_at(me, m)
+			if drop ~= nil then
+				local opts = { "jump", "stay" }
+				Choice.ask("jump down into the wilderness?", opts, "leap", drop)
+			end
+		end
 		return
 	end
 	if tool == "place" then
@@ -645,6 +681,14 @@ REASONS = {
 	invalid_target = "that can't be broken",
 	nothing_there = "there's nothing there",
 	too_far = "too far away",
+	in_the_wilderness = "not until you're out of the wilderness",
+	too_far_from_the_balloon = "come closer to the balloon first",
+	not_hungry = "you're not hurt",
+	not_food = "you can't eat that",
+	sea_below = "there's only sea below",
+	on_the_ground = "there's something under you",
+	cannot_dig = "that won't come loose",
+	no_doors_here = "a hyperdoor finds nowhere to lead to out here",
 }
 
 function say_reason(r)

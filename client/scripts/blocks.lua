@@ -32,6 +32,7 @@ BLOCK_NAMES = {
 	"balloon",
 	"rail",
 	"helm",
+	"leaves",
 }
 WATER = 6
 POT = 7
@@ -51,6 +52,10 @@ function Blocks.init()
 	-- chunks applied at least once this session: a refresh of one must also
 	-- clear blocks that became air meanwhile
 	Blocks.seen = {}
+	-- each chunk as it came, {key, rle}, and the tiles placed since: what
+	-- there is to clear
+	Blocks.runs = {}
+	Blocks.edits = {}
 	Blocks.wanted = {}
 	Blocks.pending = false
 end
@@ -63,6 +68,42 @@ function Blocks.get(x, y, z)
 	return Blocks.solid[Blocks.key(x, y, z)] or 0
 end
 
+-- Clear a chunk's tiles, its cells `from` up to `to` (x fastest, then y,
+-- then z), going by the runs it came in ({key, rle}): a chunk at a time,
+-- as the engine meshes again, every frame, each one that's changed.
+function Blocks.clear_tiles(c, from, to)
+	local bx = c.key[1] * CHUNK
+	local by = c.key[2] * CHUNK
+	local bz = c.key[3] * CHUNK
+	local rle = c.rle
+	local i = 0
+	local r = 1
+	while r < #rle and i < to do
+		local id = rle[r]
+		local past = i + rle[r + 1]
+		if id ~= 0 and past > from then
+			for j = math.max(i, from), math.min(past, to) - 1 do
+				local lx = j % CHUNK
+				local ly = flr(j / CHUNK) % CHUNK
+				local lz = flr(j / (CHUNK * CHUNK))
+				tile(nil, bx + lx, by + ly, bz + lz, 0)
+			end
+		end
+		i = past
+		r = r + 2
+	end
+end
+
+-- A block put, dug or changed since its chunk came (`block_changed`, or
+-- dug here first).
+function Blocks.edit(x, y, z, id)
+	Blocks.set(x, y, z, id)
+	if Blocks.is_tile(id) then
+		local at = { x, y, z }
+		Blocks.edits[Blocks.key(x, y, z)] = at
+	end
+end
+
 -- Forget every block, for another universe: clear each tile we placed.
 -- (Not dtile(): on the web it waits on a reply the worker never gets, and
 -- hangs the VM.)
@@ -72,15 +113,12 @@ function Blocks.reset()
 			ent:kill()
 		end
 	end
-	if Blocks.solid ~= nil then
-		for k, id in pairs(Blocks.solid) do
-			if Blocks.is_tile(id) then
-				local xs, ys, zs = k:match("(-?%d+),(-?%d+),(-?%d+)")
-				local x = tonumber(xs)
-				local y = tonumber(ys)
-				local z = tonumber(zs)
-				tile(nil, x, y, z, 0)
-			end
+	if Blocks.runs ~= nil then
+		for ck, c in pairs(Blocks.runs) do
+			Blocks.clear_tiles(c, 0, CHUNK * CHUNK * CHUNK)
+		end
+		for k, at in pairs(Blocks.edits) do
+			tile(nil, at[1], at[2], at[3], 0)
 		end
 	end
 	Blocks.init()
@@ -173,6 +211,53 @@ function Blocks.apply_chunk(key, rle)
 	end
 	Blocks.have[ck] = true
 	Blocks.seen[ck] = true
+	-- (what a refresh dropped, Blocks.set cleared above)
+	local c = {}
+	c.key = key
+	c.rle = rle
+	Blocks.runs[ck] = c
+end
+
+-- In the wilderness, which goes on and on: forget a chunk far from
+-- (x, y), a layer each call, so a long walk doesn't pile them all up.
+function Blocks.forget_far(x, y)
+	local st = Wild.stale
+	if st == nil then
+		local cx = flr((x + 0.5) / CHUNK)
+		local cy = flr((y + 0.5) / CHUNK)
+		for k, _ in pairs(Blocks.have) do
+			local xs, ys, zs = k:match("(-?%d+),(-?%d+),(-?%d+)")
+			local kx = tonumber(xs)
+			local ky = tonumber(ys)
+			local kz = tonumber(zs)
+			if math.abs(kx - cx) > WILD_KEEP or math.abs(ky - cy) > WILD_KEEP then
+				st = {}
+				st.k = k
+				st.x = kx * CHUNK
+				st.y = ky * CHUNK
+				st.z = kz * CHUNK
+				st.layer = 0
+				Wild.stale = st
+				break
+			end
+		end
+		return
+	end
+	local z = st.z + st.layer
+	for ly = 0, CHUNK - 1 do
+		for lx = 0, CHUNK - 1 do
+			if Blocks.get(st.x + lx, st.y + ly, z) ~= 0 then
+				Blocks.set(st.x + lx, st.y + ly, z, 0)
+			end
+		end
+	end
+	st.layer = st.layer + 1
+	if st.layer >= CHUNK then
+		Blocks.have[st.k] = nil
+		Blocks.seen[st.k] = nil
+		Blocks.runs[st.k] = nil
+		Wild.stale = nil
+	end
 end
 
 -- The universe's chunks we don't have yet, nearest (x, y) first; the
@@ -181,16 +266,25 @@ function Blocks.missing_around(x, y)
 	local cx = flr((x + 0.5) / CHUNK)
 	local cy = flr((y + 0.5) / CHUNK)
 	local keys = {}
-	for ring = 0, CHUNKS_HALF * 2 do
+	local rings = CHUNKS_HALF * 2
+	local zs = CHUNKS_Z
+	if Wild.on then
+		rings = WILD_RADIUS
+		zs = WILD_Z
+	end
+	for ring = 0, rings do
 		for dx = -ring, ring do
 			for dy = -ring, ring do
 				local edge = dx == -ring or dx == ring or dy == -ring or dy == ring
 				local kx = cx + dx
 				local ky = cy + dy
 				local inside = kx >= -CHUNKS_HALF and kx < CHUNKS_HALF and ky >= -CHUNKS_HALF and ky < CHUNKS_HALF
+				if Wild.on then
+					inside = true
+				end
 				if edge and inside then
-					for zi = 1, #CHUNKS_Z do
-						local kz = CHUNKS_Z[zi]
+					for zi = 1, #zs do
+						local kz = zs[zi]
 						local k = Blocks.key(kx, ky, kz)
 						if not Blocks.have[k] and not Blocks.wanted[k] then
 							local entry = { kx, ky, kz }

@@ -21,7 +21,7 @@ DIG_FAR = 24 -- tiles: as far off as a block can be queued (we walk there)
 DIG_WALK_MAX = 8 -- seconds to get beside a block before giving up on it
 -- what goes at once, not waiting for the server: the plain blocks (not a
 -- pot, furniture, scaffolding or water, whose digging does more)
-DIG_AT_ONCE = { true, true, true, true, true, false, false, false, false, true, true, true, true, true }
+DIG_AT_ONCE = { true, true, true, true, true, false, false, false, false, true, true, true, true, true, true }
 
 -- Is (the world's, or ship `on`'s) `cell` one we could queue from here?
 function Dig.can_queue(me, cell, on)
@@ -283,7 +283,7 @@ function Dig.finish(j)
 			return
 		end
 		if at_once and Blocks.get(c[1], c[2], c[3]) == 0 then
-			Blocks.set(c[1], c[2], c[3], id)
+			Blocks.edit(c[1], c[2], c[3], id)
 		end
 		if response ~= nil and response.reason ~= nil then
 			add_chat(nil, "can't dig: " .. say_reason(response.reason), C_BAD)
@@ -343,6 +343,7 @@ CHIP_TEXTURES = {
 	balloon = true,
 	rail = true,
 	helm = true,
+	leaves = true,
 }
 
 function Chips.update(dt)
