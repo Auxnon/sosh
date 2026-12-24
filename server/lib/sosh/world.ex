@@ -31,7 +31,9 @@ defmodule Sosh.World do
     "hull" => 11,
     "balloon" => 12,
     "rail" => 13,
-    "helm" => 14
+    "helm" => 14,
+    # the wilderness's trees and thickets
+    "leaves" => 15
   }
 
   def block_ids, do: @blocks

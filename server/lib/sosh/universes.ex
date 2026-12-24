@@ -8,18 +8,29 @@ defmodule Sosh.Universes do
   Which universes exist lives in Postgres (`Sosh.UniverseRecord`). A fresh
   database gets universe (0, 0), the plaza over the sea, and (1, 0) east of
   it, islands over wild land. `create/3` adds more.
+
+  Far east of anywhere (`wild?/1`) are the wildernesses: universes of kind
+  `"wild"`, apart from the grid, that come and go (`Sosh.Wilderness`).
   """
   require Logger
 
   alias Sosh.{Repo, Sim, UniverseRecord}
 
   @sides [east: {1, 0}, west: {-1, 0}, north: {0, 1}, south: {0, -1}]
-  @kinds ~w(sea land)
+  @kinds ~w(sea land wild)
   @defaults [{{0, 0}, "sea"}, {{1, 0}, "land"}]
 
   def kinds, do: @kinds
 
   def get({gx, gy}), do: Repo.get_by(UniverseRecord, gx: gx, gy: gy)
+
+  @wild 1_000_000
+
+  @doc "Is `u` a wilderness, off the grid?"
+  def wild?({gx, _}), do: gx >= @wild
+
+  @doc "Somewhere for a new wilderness; it may be taken."
+  def wild_spot, do: {@wild + :rand.uniform(1_000_000_000), 0}
 
   def exists?(u), do: get(u) != nil
 
@@ -50,7 +61,7 @@ defmodule Sosh.Universes do
   def neighbours(u), do: for({side, _} <- @sides, do: {side, beside(u, side)})
 
   @doc "Which sides of `u` have a neighbour: `[east, west, north, south]`."
-  def open(u), do: for({_, n} <- neighbours(u), do: exists?(n))
+  def open(u), do: for({_, n} <- neighbours(u), do: not wild?(u) and exists?(n))
 
   def opposite(:east), do: :west
   def opposite(:west), do: :east
@@ -79,10 +90,10 @@ defmodule Sosh.Universes do
   """
   def boot do
     if Application.get_env(:sosh, __MODULE__, [])[:boot] != false do
-      if list() == [], do: Enum.each(@defaults, fn {u, kind} -> create(u, kind) end)
+      if Enum.all?(list(), &wild?/1), do: Enum.each(@defaults, fn {u, kind} -> create(u, kind) end)
       # the ten seeded servers, each a universe
       Sosh.Servers.seed()
-      us = list()
+      us = Enum.reject(list(), &wild?/1)
       Enum.each(us, &Sim.ensure/1)
       Logger.info("universes: #{length(us)} running")
     end

@@ -41,6 +41,10 @@
 //! new hyperdoor, which leads back to it (`use_door`). Cows carried in stay
 //! and wander it; helpers carrying with someone come along.
 //!
+//! **The wilderness.** A universe made with `Sim::wilderness` has no islands
+//! or ships but forest that grows as people walk into it (`wild`), animals
+//! that hurt them, and a great beast on the way (`sim/wilds.rs`).
+//!
 //! Changes come out as `Event`s (`drain_events`) for the caller to
 //! broadcast; continuous motion (cows, ships, helpers) comes out of `tick`.
 
@@ -53,9 +57,14 @@ use crate::items::{self, Slot};
 use crate::recipes::{self, Made};
 use crate::ships::{self, Helm, Pocket, Pose, Ship, Side};
 use crate::terrain::{
-    self, cell, Island, Pos, Rng, Terrain, AIR, DIRT, FURNITURE, GRASS, POT, SCAFFOLD,
-    STONE, WATER,
+    self, cell, Island, Pos, Rng, Terrain, AIR, DIRT, FURNITURE, GRASS, LEAVES, POT,
+    SCAFFOLD, STONE, WATER, WOOD,
 };
+
+mod wilds;
+pub use wilds::{Foe, Struck, Wild, HEALTH};
+#[cfg(test)]
+pub use wilds::BEAST_MS;
 
 /// How often digging stone turns up a bag of marbles, and how many are in it.
 pub const MARBLE_FIND_CHANCE: f64 = 1.0 / 12.0;
@@ -270,6 +279,16 @@ pub enum Event {
     Encumbered(String, Option<Spot>),
     /// A sheep was shorn or its wool grew back.
     Sheep(u32),
+    /// In the wilderness: an animal appeared or was hurt; is gone, killed
+    /// or not; draws back to strike.
+    Foe(u32),
+    FoeGone(u32, bool),
+    FoeStrike(u32),
+    /// Someone's health, and whether it just went down.
+    Health(String, u32, bool),
+    Died(String),
+    /// When the great beast is due (ms), None once it's here.
+    Beast(Option<i64>),
 }
 
 /// A ship leaving for the next universe, and all it takes along.
@@ -302,6 +321,8 @@ pub struct TickOut {
     pub helpers: Vec<(u32, f64, f64, f64, f64)>,
     /// As `cows`, for sheep.
     pub sheep: Vec<(u32, f64, f64, f64, f64)>,
+    /// As `cows`, for the wilderness's animals.
+    pub foes: Vec<(u32, f64, f64, f64, f64)>,
 }
 
 /// What `grab` did with the furniture.
@@ -328,6 +349,10 @@ pub struct Saved {
     #[serde(default, deserialize_with = "readable")]
     pub ships: Vec<Ship>,
     pub next_id: u32,
+    /// The wilderness's chunk columns that have been walked into: what was
+    /// lying in them has been put out once already.
+    #[serde(default)]
+    pub explored: Vec<(i32, i32)>,
 }
 
 /// The entries of a saved list that still read: one saved in an older
@@ -379,6 +404,8 @@ pub struct Sim {
     /// People who flew in aboard a ship and haven't arrived yet: the ship,
     /// and where on it they stand.
     arrivals: HashMap<String, (u32, (f64, f64, f64))>,
+    /// What makes this universe a wilderness, if it is one.
+    pub wild: Option<Wild>,
     rng: Rng,
 }
 
@@ -412,6 +439,7 @@ impl Sim {
             asleep_since: None,
             open: [false; 4],
             arrivals: HashMap::new(),
+            wild: None,
             rng: Rng::new(seed),
         }
     }
@@ -591,6 +619,15 @@ impl Sim {
         self.ship(on).map(|s| s.pose.to_world(l))
     }
 
+    /// Nothing under world point `at`, all the way down: whoever is there
+    /// falls out of the universe.
+    pub fn over_nothing(&self, at: (f64, f64, f64)) -> bool {
+        let (x, y, z) = (cell(at.0), cell(at.1), (at.2 + 0.5).floor() as i32);
+        self.wild.is_none()
+            && (terrain::Z_MIN..=z).all(|z| matches!(self.terrain.get(x, y, z), None | Some(AIR)))
+            && !self.ships.iter().any(|s| s.underfoot(at).is_some())
+    }
+
     /// Which frame someone at world point `w` stands in, and where in it:
     /// a ship whose deck is underfoot, else the world.
     pub fn frame_at(&self, w: (f64, f64, f64)) -> (u32, (f64, f64, f64)) {
@@ -618,6 +655,9 @@ impl Sim {
             if let Some(w) = self.world_of(ship, l) {
                 return (w, Some((ship, l)));
             }
+        }
+        if self.wild.is_some() {
+            return (self.enter_wild(user, at), None);
         }
         if let Some((x, y, z)) = at {
             if let Some(g) = self.terrain.ground(x, y, z + 0.5) {
@@ -664,6 +704,7 @@ impl Sim {
             return 0;
         };
         let missed = (now_ms - since).max(0) / TICK_MS;
+        self.calm();
         self.world_tick += missed;
         self.last_ms = Some(now_ms);
         self.tick_acc_ms = 0;
@@ -738,6 +779,7 @@ impl Sim {
             sites,
             ships,
             next_id: self.next_id,
+            explored: self.explored(),
         }
     }
 
@@ -748,6 +790,7 @@ impl Sim {
         self.world_tick = saved.world_tick;
         self.asleep_since = Some(saved.at_ms);
         self.next_id = self.next_id.max(saved.next_id);
+        self.set_explored(saved.explored);
         self.crops.clear();
         for (p, planted) in saved.crops {
             self.crops.insert(p, Crop { planted, stage: 0 });
@@ -915,6 +958,13 @@ impl Sim {
                 Some(id) => self.cancel_site(id, bag),
                 None => Err("nothing_there"),
             },
+            Some(LEAVES) if on == 0 => {
+                self.set_block(on, p, AIR);
+                self.leaf_sticks(1, bag);
+                Ok(())
+            }
+            Some(_) if self.wild.is_some() && wilds::held_fast(p) => Err("cannot_dig"),
+            Some(WOOD) if self.wild.is_some() && on == 0 => self.fell(p, bag),
             Some(id) => {
                 let item = items::for_block(id).ok_or("cannot_dig")?;
                 if items::room_for(bag, item) == 0 {
@@ -966,6 +1016,9 @@ impl Sim {
         let info = items::info(item).ok_or("cannot_place")?;
         if !self.holds(on, p) {
             return Err("edge_of_the_world");
+        }
+        if self.wild.is_some() && item == "hyperdoor" {
+            return Err("no_doors_here");
         }
         if let Some(id) = info.block {
             if !self.free(on, p) {
@@ -1657,6 +1710,7 @@ impl Sim {
             self.events.push(Event::Carry(c, None));
         }
         self.set_access(holder, Vec::new());
+        self.leave_wild(holder);
     }
 
     /// Whatever `holder` carries is set down where they stand.
@@ -2638,6 +2692,7 @@ impl Sim {
         self.sheep = flock;
 
         self.fly(dt);
+        self.step_wild(now_ms, dt, elapsed, &feet, &mut out);
 
         for c in self.cows.iter_mut() {
             if moved(&mut c.sent, (c.x, c.y, c.z, c.heading)) {

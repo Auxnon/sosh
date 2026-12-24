@@ -46,6 +46,19 @@ defmodule Sosh.Sim do
       neighbouring universe with them aboard: it's gone from here (with
       everything on it), and they're in that one now
 
+  In a wilderness (kind `"wild"`, see `Sosh.Wilderness`; the snapshot's
+  `wild` has its animals, everyone's health, when the beast is due and
+  where the balloon home is) also:
+
+    * `foes` `%{rows: [[id, x, y, z, heading]]}` - animals that moved
+    * `foe` `%{id, kind, x, y, z, heading, hp, max}` - one appeared or was hurt
+    * `foe_strike` `%{id}` - one draws back; the blow lands a moment later
+    * `foe_gone` `%{id, dead}`
+    * `health` `%{user_id, hp, hurt}` - someone was hurt, or mended
+    * `beast` `%{due_ms}` - the great beast is due in so long; nil: it's here
+    * `fell` `%{user_id, name, to: [gx, gy], lost: [[item, count]]}` - someone
+      died: they're back in universe `to` without what they found
+
   Bags belong to `Sosh.Players`; calls that change one take the player's
   name, save the new bag and reply with it as JSON wants it.
 
@@ -116,6 +129,14 @@ defmodule Sosh.Sim do
       unregistered(n - 1)
     else
       :ok
+    end
+  end
+
+  @doc "Stop universe `u`'s process, if it's running."
+  def stop(u) do
+    case Registry.lookup(Sosh.Sims, u) do
+      [{pid, _}] -> DynamicSupervisor.terminate_child(Sosh.SimSup, pid)
+      [] -> :ok
     end
   end
 
@@ -228,6 +249,21 @@ defmodule Sosh.Sim do
   @doc "The pilot asks for `{thrust, turn, lift}`, each -1..1."
   def steer(u, user, helm), do: call(u, {:steer, user, helm})
 
+  @doc "Is `user` falling out of the universe at `at` (about where they are)? `:ok` or `{:error, reason}`."
+  def falling(u, user, at), do: call(u, {:falling, user, at})
+
+  @doc "Is `user` close enough to the wilderness's balloon home to leave? `:ok` or `{:error, reason}`."
+  def by_balloon(u, user), do: call(u, {:by_balloon, user})
+
+  @doc """
+  `user` hits the wilderness's animal `id` with the best weapon in their
+  bag. `{:ok, %{damage, hp, loot}, bag}`, `loot` nil unless that killed it.
+  """
+  def strike(u, user, name, id), do: call(u, {:strike, user, name, id})
+
+  @doc "`user` eats an `item`: `{:ok, health, bag}`."
+  def eat(u, user, name, item), do: call(u, {:bag, name, :eat, [user, item]})
+
   def call_helper(u, user, id), do: call(u, {:call_helper, user, id})
 
   @doc "Advance to `now_ms` and broadcast, as a timer tick does. For tests."
@@ -263,6 +299,9 @@ defmodule Sosh.Sim do
       sheep: config[:sheep] || 0,
       idle_ms: config[:idle_ms] || 2_000,
       sleep_after_ms: config[:sleep_after_ms] || 10_000,
+      # longer in a wilderness: it may go once it sleeps, and someone cut
+      # off should have a chance to get back in
+      wild_sleep_after_ms: config[:wild_sleep_after_ms] || 45_000,
       save_ms: config[:save_ms],
       empty_since: nil,
       last_ambient: 0,
@@ -286,7 +325,7 @@ defmodule Sosh.Sim do
     {:reply, reply, state}
   end
 
-  @lookups [:spawn, :chunks, :block, :crop, :ambient, :reset, :feet, :reach, :map]
+  @lookups [:falling, :by_balloon, :spawn, :chunks, :block, :crop, :ambient, :reset, :feet, :reach, :map]
   defp wakes?(msg) when is_tuple(msg), do: elem(msg, 0) not in @lookups
   defp wakes?(_), do: false
 
@@ -388,6 +427,35 @@ defmodule Sosh.Sim do
     result =
       with {:ok, at} <- feet_of(state, user),
            do: with_bag(name, &Universe.shear(state.uni, at, id, &1))
+
+    reply(state, result)
+  end
+
+  defp act({:falling, user, at}, state) do
+    result =
+      with {:ok, {x, y, _}} <- feet_of(state, user),
+           {ax, ay, _} = at,
+           # their last word may not have reached the lobby yet
+           true <- :math.sqrt((ax - x) * (ax - x) + (ay - y) * (ay - y)) < 5 || {:error, "out_of_reach"},
+           true <- Universe.over_nothing(state.uni, at) || {:error, "on_the_ground"},
+           do: :ok
+
+    {result, state}
+  end
+
+  defp act({:by_balloon, user}, state) do
+    result =
+      with {:ok, at} <- feet_of(state, user),
+           true <- Universe.by_balloon(state.uni, at) || {:error, "too_far_from_the_balloon"},
+           do: :ok
+
+    {result, state}
+  end
+
+  defp act({:strike, user, name, id}, state) do
+    result =
+      with {:ok, at} <- feet_of(state, user),
+           do: with_bag(name, &Universe.strike(state.uni, user, at, id, &1))
 
     reply(state, result)
   end
@@ -511,7 +579,13 @@ defmodule Sosh.Sim do
 
   defp build(%{u: {gx, gy} = u} = state) do
     rec = Universes.get(u) || raise "no universe #{inspect(u)}"
-    uni = Universe.bigbang(gx, gy, rec.seed, state.stage_ms)
+    wild = rec.kind == "wild"
+
+    uni =
+      if wild,
+        do: Universe.wilderness(rec.seed, state.stage_ms),
+        else: Universe.bigbang(gx, gy, rec.seed, state.stage_ms)
+
     Enum.each(World.load(u), fn {key, bin} -> Universe.load_chunk(uni, key, bin) end)
 
     cond do
@@ -534,8 +608,12 @@ defmodule Sosh.Sim do
 
     # a new universe's clock starts now; a saved one sleeps until visited
     if rec.state == nil, do: Universe.wake(uni, now_ms())
-    Universe.spawn_cows(uni, state.cows)
-    Universe.spawn_sheep(uni, state.sheep)
+
+    if not wild do
+      Universe.spawn_cows(uni, state.cows)
+      Universe.spawn_sheep(uni, state.sheep)
+    end
+
     Universe.set_open(uni, Universes.open(u))
     Universe.drain(uni)
     # a fresh universe holds nobody down
@@ -565,9 +643,12 @@ defmodule Sosh.Sim do
         state.empty_since == nil ->
           %{step(state, now, here) | empty_since: now}
 
-        now - state.empty_since >= state.sleep_after_ms ->
+        now - state.empty_since >= sleep_after(state) ->
           Universe.sleep(state.uni, now)
-          persist(%{state | fresh: MapSet.new()})
+          state = persist(%{state | fresh: MapSet.new()})
+          # which may be the end of it
+          if state.kind == "wild", do: Sosh.Wilderness.emptied(state.u)
+          state
 
         true ->
           step(state, now, here)
@@ -579,6 +660,9 @@ defmodule Sosh.Sim do
       do: persist(state),
       else: state
   end
+
+  defp sleep_after(%{kind: "wild"} = state), do: state.wild_sleep_after_ms
+  defp sleep_after(state), do: state.sleep_after_ms
 
   # Everyone here, `{id, on, {x, y, z}}`: feet in the world or on a ship.
   defp players(state) do
@@ -627,9 +711,10 @@ defmodule Sosh.Sim do
   defp step(state, now), do: step(state, now, players(state))
 
   defp step(state, now, players) do
-    {cows, moos, ships, helpers, sheep} = Universe.tick(state.uni, now, players)
+    {cows, moos, ships, helpers, sheep, foes} = Universe.tick(state.uni, now, players)
     if cows != [], do: broadcast(state, "cows", %{rows: Enum.map(cows, &row/1)})
     if sheep != [], do: broadcast(state, "sheep", %{rows: Enum.map(sheep, &row/1)})
+    if foes != [], do: broadcast(state, "foes", %{rows: Enum.map(foes, &row/1)})
     if moos != [], do: broadcast(state, "moo", %{ids: moos})
     if ships != [], do: broadcast(state, "ships", %{rows: Enum.map(ships, &ship_row/1)})
     if helpers != [], do: broadcast(state, "helpers", %{rows: Enum.map(helpers, &row/1)})
@@ -677,7 +762,7 @@ defmodule Sosh.Sim do
     )
 
     # the map: on a change of blocks, or while anyone's about (ships move)
-    if chunks != [] or not Universe.asleep(state.uni), do: Maps.draw(state.uni, state.u)
+    if state.kind != "wild" and (chunks != [] or not Universe.asleep(state.uni)), do: Maps.draw(state.uni, state.u)
 
     %{state | last_save: now_ms()}
   end
@@ -766,6 +851,14 @@ defmodule Sosh.Sim do
   defp emit(state, :encumbered, %{user_id: user, pinned: pinned, on: on, at: at} = p) do
     if pinned, do: hold_still(state, user, on, at), else: Lobby.update(user, %{pinned: false})
     broadcast(state, "encumbered", p)
+  end
+
+  # Dead in the wilderness: home, without what they found.
+  defp emit(state, :died, %{user_id: user}) do
+    with %{universe: u, name: name} when u == state.u <- Lobby.get(user),
+         {:ok, {gx, gy}, lost} <- Sosh.Wilderness.died(name) do
+      broadcast(state, "fell", %{user_id: user, name: name, to: [gx, gy], lost: lost})
+    end
   end
 
   # A sheep's wool: `sheep` is their positions.

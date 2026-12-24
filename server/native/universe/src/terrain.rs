@@ -6,11 +6,16 @@
 //! Its islands are generated from the universe's seed; Postgres keeps only
 //! the chunks someone has changed (`Sosh.World`).
 //!
+//! The wilderness (`wild`) is the exception: a land with no edge to speak
+//! of, whose chunks are made when someone comes near (`ensure_near`).
+//!
 //! Coordinates are Z-up like the client: a block at integer (x, y, z) spans
 //! x-0.5..x+0.5, y-0.5..y+0.5 and z..z+1, so standing on it puts your feet
 //! at z + 1.
 
 use std::collections::{HashMap, HashSet};
+
+use crate::wild;
 
 pub const CHUNK: i32 = 16;
 pub const CHUNK_VOLUME: usize = (CHUNK * CHUNK * CHUNK) as usize;
@@ -38,6 +43,8 @@ pub const BALLOON: u8 = 12;
 pub const RAIL: u8 = 13;
 /// Whoever stands at it steers its ship.
 pub const HELM: u8 = 14;
+/// Trees' crowns and thickets; the wilderness's.
+pub const LEAVES: u8 = 15;
 
 pub type Pos = (i32, i32, i32);
 
@@ -73,9 +80,54 @@ pub struct Terrain {
     chunks: HashMap<Pos, Box<[u8]>>,
     /// Chunks changed since the last `take_dirty`.
     dirty: HashSet<Pos>,
+    /// Makes chunks as they're needed, in the wilderness.
+    pub gen: Option<wild::Gen>,
 }
 
 impl Terrain {
+    /// The wilderness grown from `seed`: nothing made yet.
+    pub fn wild(seed: u64) -> Self {
+        Terrain {
+            gen: Some(wild::Gen::new(seed)),
+            ..Terrain::default()
+        }
+    }
+
+    fn within(&self, x: i32, y: i32, z: i32) -> bool {
+        match self.gen {
+            Some(_) => wild::in_bounds(x, y, z),
+            None => in_bounds(x, y, z),
+        }
+    }
+
+    /// In the wilderness, make the chunk columns within `r` of the one
+    /// (x, y) is in. Returns those that weren't there before.
+    pub fn ensure_near(&mut self, x: f64, y: f64, r: i32) -> Vec<(i32, i32)> {
+        let Some(gen) = self.gen.as_mut() else {
+            return Vec::new();
+        };
+        let (cx, cy) = (cell(x).div_euclid(CHUNK), cell(y).div_euclid(CHUNK));
+        let mut new = Vec::new();
+        for ky in cy - r..=cy + r {
+            for kx in cx - r..=cx + r {
+                let mut made = false;
+                for kz in wild::WILD_Z.0 / CHUNK..wild::WILD_Z.1 / CHUNK {
+                    let key = (kx, ky, kz);
+                    if !self.chunks.contains_key(&key) {
+                        if let Some(c) = gen.chunk(key) {
+                            self.chunks.insert(key, c);
+                            made = true;
+                        }
+                    }
+                }
+                if made {
+                    new.push((kx, ky));
+                }
+            }
+        }
+        new
+    }
+
     /// Every chunk generated from `islands`.
     pub fn generate(islands: &[Island]) -> Self {
         let mut t = Terrain::default();
@@ -87,7 +139,15 @@ impl Terrain {
 
     /// Replace a chunk with a saved one. False if it isn't one of ours.
     pub fn load_chunk(&mut self, key: Pos, blocks: &[u8]) -> bool {
-        if blocks.len() != CHUNK_VOLUME || !self.chunks.contains_key(&key) {
+        let ours = match self.gen {
+            Some(_) => wild::in_bounds(
+                key.0.saturating_mul(CHUNK),
+                key.1.saturating_mul(CHUNK),
+                key.2.saturating_mul(CHUNK),
+            ),
+            None => self.chunks.contains_key(&key),
+        };
+        if blocks.len() != CHUNK_VOLUME || !ours {
             return false;
         }
         self.chunks.insert(key, blocks.into());
@@ -105,7 +165,7 @@ impl Terrain {
 
     /// None outside the universe.
     pub fn get(&self, x: i32, y: i32, z: i32) -> Option<u8> {
-        if !in_bounds(x, y, z) {
+        if !self.within(x, y, z) {
             return None;
         }
         let (key, i) = locate(x, y, z);
@@ -114,7 +174,7 @@ impl Terrain {
 
     /// False outside the universe.
     pub fn set(&mut self, x: i32, y: i32, z: i32, id: u8) -> bool {
-        if !in_bounds(x, y, z) {
+        if !self.within(x, y, z) {
             return false;
         }
         let (key, i) = locate(x, y, z);

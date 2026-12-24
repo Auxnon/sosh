@@ -20,6 +20,7 @@ defmodule Sosh.Application do
       # one Sosh.Sim per universe of the grid, by {gx, gy}
       {Registry, keys: :unique, name: Sosh.Sims},
       {DynamicSupervisor, name: Sosh.SimSup, strategy: :one_for_one},
+      Sosh.Wilderness,
       {Task, &Sosh.Universes.boot/0},
       # Start the Finch HTTP client for sending emails
       {Finch, name: Sosh.Finch},

@@ -114,6 +114,11 @@ pub const STEPS: &[Step] = &[
     step("bed", &[("plank", 1), ("post", 4), ("cloth", 3)], 1, BENCH, Assemble),
     step("door", &[("plank", 3)], 1, BENCH, Assemble),
     step("hyperdoor", &[("plank", 4), ("stone", 6)], 1, BENCH, Assemble),
+    // weapons, for the wilderness: a club by hand, spears at the bench.
+    // Swords are only ever found
+    step("club", &[("wood", 3)], 1, None, Assemble),
+    step("spear", &[("post", 2), ("stone", 2)], 1, BENCH, Assemble),
+    step("fang_spear", &[("spear", 1), ("fang", 2), ("hide", 1)], 1, BENCH, Assemble),
 ];
 
 /// Step `id`.

@@ -93,6 +93,7 @@ defmodule SoshWeb.ChannelCase do
     SoshWeb.ChannelCase.setup_sandbox(tags)
     Enum.each(Sosh.Lobby.list(), &Sosh.Lobby.delete(&1.user_id))
     Sosh.Players.reset()
+    Sosh.Wilderness.reset()
     Sosh.RateLimit.reset()
     Sosh.Universes.create({0, 0}, "sea", 7)
     Sosh.Universes.create({1, 0}, "land", 7)

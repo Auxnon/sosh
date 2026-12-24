@@ -15,6 +15,15 @@ defmodule Sosh.Universe do
 
   def bigbang(_gx, _gy, _seed, _stage_ms), do: err()
   def chunk_keys, do: err()
+
+  # The wilderness (`wild.rs`, `sim/wilds.rs`): see `Sosh.Wilderness`.
+  def wilderness(_seed, _stage_ms), do: err()
+  def by_balloon(_u, _at), do: err()
+  def over_nothing(_u, _at), do: err()
+  def strike(_u, _user, _at, _foe, _bag), do: err()
+  def eat(_u, _user, _item, _bag), do: err()
+  def bag_after_death(_before, _now), do: err()
+
   def load_chunk(_u, _key, _blocks), do: err()
   def take_dirty(_u), do: err()
   def rle(_u, _key), do: err()

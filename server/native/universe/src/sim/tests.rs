@@ -1526,3 +1526,254 @@ fn sheep_spawn_on_the_home_island_and_wander_it() {
         assert!(s.terrain.walkable(b.x, b.y, b.z), "sheep {} off the island", b.id);
     }
 }
+
+// -- the wilderness
+
+/// A wilderness, awake, with "p" just landed.
+fn wilds(seed: u64) -> (Sim, (f64, f64, f64)) {
+    let mut s = Sim::wilderness(seed, 1000);
+    let (at, on) = s.spawn("p", None);
+    assert_eq!(on, None);
+    s.tick(0, &[p(at.0, at.1, at.2)]);
+    s.wild.as_mut().unwrap().foes.clear();
+    s.drain_events();
+    (s, at)
+}
+
+fn hp(s: &Sim) -> u32 {
+    s.healths().iter().find(|h| h.0 == "p").unwrap().1
+}
+
+/// Tick with "p" standing still from `t` for `ms`; everything that happened.
+fn stand(s: &mut Sim, t: &mut i64, ms: i64, at: (f64, f64, f64)) -> Vec<Event> {
+    let mut out = Vec::new();
+    for _ in 0..ms / 100 {
+        *t += 100;
+        s.tick(*t, &[p(at.0, at.1, at.2)]);
+        out.extend(s.drain_events());
+    }
+    out
+}
+
+/// Somewhere out of the haven, flat and clear for `n` cells to the east.
+fn field(s: &mut Sim, n: i32) -> (f64, f64, f64) {
+    let (x, y) = (60, 60);
+    s.terrain.ensure_near(x as f64, y as f64, 3);
+    for dy in -n..=n {
+        for dx in -n..=n {
+            for z in 0..14 {
+                s.terrain.set(x + dx, y + dy, z, if z < 3 { GRASS } else { AIR });
+            }
+        }
+    }
+    (x as f64, y as f64, 3.0)
+}
+
+#[test]
+fn land_is_made_as_people_walk_into_it() {
+    let (mut s, at) = wilds(1);
+    assert!(s.terrain.walkable(at.0, at.1, at.2));
+    assert!(s.terrain.rle((9, 1, 0)).is_none(), "nobody's been near");
+    s.tick(100, &[p(120.0, at.1, 2.0)]);
+    assert!(s.terrain.rle((9, 1, 0)).is_some());
+    assert!(!s.explored().is_empty());
+    assert!(s.terrain.take_dirty().len() < 40, "untouched land isn't saved");
+}
+
+#[test]
+fn a_wilderness_comes_back_without_its_loot_twice() {
+    let (mut s, at) = wilds(1);
+    for k in 0..12 {
+        s.tick(100 + k, &[p(at.0 + 12.0 * k as f64, at.1, 2.0)]);
+    }
+    let sacks = s.furniture.len();
+    assert!(sacks > 0);
+    let json = serde_json::to_string(&s.save(2000)).unwrap();
+    let mut back = Sim::wilderness(1, 1000);
+    for key in s.terrain.take_dirty() {
+        assert!(back.terrain.load_chunk(key, s.terrain.chunk(key).unwrap()));
+    }
+    back.restore(serde_json::from_str(&json).unwrap());
+    assert_eq!(back.furniture.len(), sacks);
+    for k in 0..12 {
+        back.tick(3000 + k, &[p(at.0 + 12.0 * k as f64, at.1, 2.0)]);
+    }
+    assert_eq!(back.furniture.len(), sacks);
+    assert!(back.ships.is_empty());
+    back.ambient(9000);
+    assert!(back.ships.is_empty(), "nobody builds an airship down here");
+}
+
+#[test]
+fn a_boar_charges_and_a_step_back_saves_you() {
+    let (mut s, _) = wilds(2);
+    let at = field(&mut s, 9);
+    let id = s.put_foe_named("boar", at.0 + 6.0, at.1);
+    let mut t = 0;
+    let ev = stand(&mut s, &mut t, 4000, at);
+    assert!(ev.contains(&Event::FoeStrike(id)));
+    assert!(hp(&s) < 100, "{}", hp(&s));
+    // out of its way each time it draws back, it never lands one
+    let (mut s, _) = wilds(2);
+    let at = field(&mut s, 9);
+    let id = s.put_foe_named("boar", at.0 + 6.0, at.1);
+    let mut here = at;
+    for k in 0..60 {
+        s.tick(100 * (k + 1), &[p(here.0, here.1, here.2)]);
+        if s.drain_events().contains(&Event::FoeStrike(id)) {
+            here.0 = if here.0 > at.0 { at.0 - 4.0 } else { at.0 + 4.0 };
+        }
+    }
+    assert_eq!(hp(&s), 100);
+}
+
+#[test]
+fn an_elk_minds_its_own_business_until_hit() {
+    let (mut s, _) = wilds(3);
+    let at = field(&mut s, 9);
+    let id = s.put_foe_named("elk", at.0 + 5.0, at.1);
+    let mut t = 0;
+    stand(&mut s, &mut t, 1000, at);
+    assert_eq!(hp(&s), 100);
+    let f = s.foe(id).unwrap();
+    let near = (f.x - 1.5, f.y, f.z);
+    let mut bag = bag_with(&[("spear", 1)]);
+    let r = s.strike("p", near, id, &mut bag).unwrap();
+    assert_eq!((r.damage, r.hp, r.loot), (4, 12, None));
+    assert_eq!(s.strike("p", near, id, &mut bag), Err("too_soon"));
+    assert_eq!(s.strike("p", (0.0, 0.0, 1.0), id, &mut bag), Err("out_of_reach"));
+    let ev = stand(&mut s, &mut t, 5000, at);
+    assert!(ev.contains(&Event::FoeStrike(id)));
+}
+
+#[test]
+fn killing_one_leaves_its_meat_and_dying_is_said_once() {
+    let (mut s, _) = wilds(4);
+    let at = field(&mut s, 9);
+    let id = s.put_foe_named("boar", at.0 + 1.5, at.1);
+    let mut bag = bag_with(&[("sword", 1)]);
+    let mut t = 0;
+    stand(&mut s, &mut t, 100, at);
+    assert_eq!(s.strike("p", at, id, &mut bag).unwrap().hp, 1);
+    stand(&mut s, &mut t, 400, at);
+    let r = s.strike("p", at, id, &mut bag).unwrap();
+    assert!(r.loot.unwrap().iter().any(|(i, _)| i == "meat"));
+    assert!(count(&bag, "meat") >= 1);
+    assert!(s.foe(id).is_none());
+    // eating is only for the hurt
+    assert_eq!(s.eat("p", "meat", &mut bag), Err("not_hungry"));
+    s.put_foe_named("serpent", at.0 + 2.0, at.1);
+    let ev = stand(&mut s, &mut t, 3000, at);
+    assert!(ev.iter().any(|e| matches!(e, Event::Health(_, _, true))));
+    let was = hp(&s);
+    let had = count(&bag, "meat");
+    assert!(s.eat("p", "meat", &mut bag).unwrap() > was);
+    assert_eq!(count(&bag, "meat"), had - 1);
+    let ev = stand(&mut s, &mut t, 30_000, at);
+    let died = ev.iter().filter(|e| matches!(e, Event::Died(_))).count();
+    assert_eq!(died, 1);
+    assert_eq!(s.strike("p", at, 0, &mut bag), Err("not_in_world"));
+}
+
+#[test]
+fn the_great_beast_comes_at_six_minutes_and_again_once_killed() {
+    let (mut s, at) = wilds(5);
+    let mut t = 0;
+    // nobody here, no beast nearer
+    for _ in 0..50 {
+        t += 100;
+        s.tick(t, &[]);
+    }
+    assert_eq!(s.wild.as_ref().unwrap().beast_in_ms, Some(BEAST_MS));
+    let quiet = |s: &mut Sim| s.wild.as_mut().unwrap().foes.retain(|f| f.kind.name == "great_beast");
+    while t < BEAST_MS + 4000 {
+        t += 100;
+        s.tick(t, &[p(at.0, at.1, at.2)]);
+        quiet(&mut s);
+    }
+    assert!(!s.drain_events().contains(&Event::Beast(None)));
+    // then through the trees, clearing or no, to where they are
+    let ev = stand(&mut s, &mut t, 12_000, at);
+    assert!(ev.contains(&Event::Beast(None)));
+    assert!(ev.contains(&Event::Died("p".into())), "two blows do it");
+    let id = s.wild.as_ref().unwrap().foes.iter().find(|f| f.kind.name == "great_beast").unwrap().id;
+    s.spawn("p", None);
+    let mut bag = bag_with(&[("sword", 1)]);
+    let mut blows = 0;
+    loop {
+        t += 400;
+        let f = s.foe(id).unwrap();
+        let near = (f.x, f.y, f.z);
+        s.spawn("p", None);
+        s.tick(t, &[p(near.0, near.1, near.2)]);
+        blows += 1;
+        if s.strike("p", near, id, &mut bag).unwrap().loot.is_some() {
+            break;
+        }
+    }
+    assert!(blows > 80, "{blows}");
+    assert_eq!(count(&bag, "horn"), 1);
+    assert_eq!(s.wild.as_ref().unwrap().beast_in_ms, Some(BEAST_MS));
+    // everyone gone a while, it starts over
+    s.wild.as_mut().unwrap().beast_in_ms = Some(5);
+    s.sleep(t);
+    s.wake(t + 60_000);
+    assert_eq!(s.wild.as_ref().unwrap().beast_in_ms, Some(BEAST_MS));
+}
+
+#[test]
+fn a_tree_comes_down_whole() {
+    let (mut s, _) = wilds(6);
+    let at = field(&mut s, 6);
+    let (x, y) = (at.0 as i32 + 2, at.1 as i32);
+    for z in 3..8 {
+        s.terrain.set(x, y, z, WOOD);
+        s.terrain.set(x + 1, y, z + 2, LEAVES);
+    }
+    let mut bag = bag_with(&[]);
+    s.dig("p", 0, (x, y, 3), &mut bag).unwrap();
+    assert_eq!(count(&bag, "wood"), 5);
+    assert_eq!(s.terrain.get(x, y, 7), Some(AIR));
+    assert_eq!(s.terrain.get(x + 1, y, 7), Some(AIR));
+    // the way home is nobody's to take apart, and no doors lead out
+    let (bx, by) = crate::wild::BALLOON_AT;
+    assert_eq!(s.dig("p", 0, (bx, by, crate::wild::START_Z - 1), &mut bag), Err("cannot_dig"));
+    items::add(&mut bag, "hyperdoor", 1);
+    assert_eq!(s.place(0, (x, y, 3), "hyperdoor", 0, &mut bag), Err("no_doors_here"));
+    assert!(s.by_balloon((bx as f64 - 2.0, by as f64, 1.0)));
+    assert!(!s.by_balloon(at));
+}
+
+#[test]
+fn over_nothing_is_past_the_islands_edge() {
+    let s = flat();
+    assert!(!s.over_nothing((4.0, 4.0, 0.0)));
+    assert!(s.over_nothing((-3.0, 4.0, 0.0)));
+    assert!(s.over_nothing((200.0, 4.0, 0.0)), "or the universe's");
+}
+
+#[test]
+fn death_takes_only_what_was_found() {
+    let mut before = bag_with(&[]);
+    before[0] = Some(items::Stack { item: "spear".into(), n: 1 });
+    before[4] = Some(items::Stack { item: "wood".into(), n: 10 });
+    before[5] = Some(items::Stack { item: "marbles:50".into(), n: 1 });
+    let mut now = before.clone();
+    now[1] = Some(items::Stack { item: "fang".into(), n: 3 });
+    now[4] = Some(items::Stack { item: "wood".into(), n: 64 });
+    now[5] = Some(items::Stack { item: "marbles:90".into(), n: 1 });
+    now[6] = Some(items::Stack { item: "wood".into(), n: 20 });
+    now[7] = Some(items::Stack { item: "hide".into(), n: 2 });
+    now[8] = Some(items::Stack { item: "hyperdoor".into(), n: 1 });
+    let after = items::after_death(&before, &now);
+    assert_eq!(count(&after, "spear"), 1);
+    assert_eq!(count(&after, "fang"), 3, "the first slots are safe");
+    assert_eq!(count(&after, "wood"), 10, "what they came with");
+    assert_eq!(count(&after, "marbles:50"), 1);
+    assert_eq!(count(&after, "hide"), 0);
+    assert_eq!(count(&after, "hyperdoor"), 1);
+    // what they used up doesn't come back
+    now[4] = Some(items::Stack { item: "wood".into(), n: 4 });
+    now[6] = None;
+    assert_eq!(count(&items::after_death(&before, &now), "wood"), 4);
+}

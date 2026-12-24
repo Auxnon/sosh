@@ -126,12 +126,14 @@ defmodule SoshWeb.UserChannel do
   end
 
   # Go to a server's universe (on its home island, unless already there).
+  # Someone in the wilderness is still in it: that's where they go.
   defp answer("enter", %{"id" => id}, me, _) do
     with %{} = s <- Servers.get(id) || {:error, :no_such_server},
          true <- Servers.can?(s, me.id, :enter) || {:error, :forbidden} do
-      u = {s.gx, s.gy}
+      wild = Sosh.Wilderness.still_in(me.handle)
+      {gx, gy} = u = wild || {s.gx, s.gy}
       if Sosh.Players.get(me.handle).universe != u, do: Sosh.Players.move(me.handle, u)
-      {:ok, %{universe: [s.gx, s.gy], server: Servers.public(s)}}
+      {:ok, %{universe: [gx, gy], server: Servers.public(s)}}
     else
       {:error, why} -> {:error, %{reason: to_string(why)}}
     end

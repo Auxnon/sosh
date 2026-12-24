@@ -20,11 +20,12 @@ mod secret;
 mod ships;
 mod sim;
 mod terrain;
+mod wild;
 
 use furniture::{Furniture, Grip, Site};
 use items::{Slot, Stack};
 use ships::{Helm, Ship, Side};
-use sim::{Broken, Cargo, Crafted, Door, Event, Finish, Grabbed, Held, Sim, Walker};
+use sim::{Broken, Cargo, Crafted, Door, Event, Finish, Foe, Grabbed, Held, Sim, Struck, Walker};
 
 rustler::atoms! {
     ok,
@@ -48,6 +49,12 @@ rustler::atoms! {
     stations,
     encumbered,
     sheep,
+    foe,
+    foe_gone,
+    foe_strike,
+    health,
+    died,
+    beast,
 }
 
 struct SimLock(Mutex<Sim>);
@@ -264,6 +271,48 @@ fn ship_term<'a>(env: Env<'a>, s: &Ship) -> Term<'a> {
     )
 }
 
+/// An animal of the wilderness.
+fn foe_term<'a>(env: Env<'a>, f: &Foe) -> Term<'a> {
+    map(
+        env,
+        &[
+            ("id", f.id.encode(env)),
+            ("kind", f.kind.name.encode(env)),
+            ("x", f.x.encode(env)),
+            ("y", f.y.encode(env)),
+            ("z", f.z.encode(env)),
+            ("heading", f.heading.encode(env)),
+            ("hp", f.hp.encode(env)),
+            ("max", f.kind.hp.encode(env)),
+        ],
+    )
+}
+
+/// What a newcomer to a wilderness needs besides the rest: its animals,
+/// everyone's health, when the beast is due, where the balloon home is.
+fn wild_term<'a>(env: Env<'a>, s: &Sim) -> Term<'a> {
+    let Some(w) = s.wild.as_ref() else {
+        return none(env);
+    };
+    let foes: Vec<Term> = w.foes.iter().map(|f| foe_term(env, f)).collect();
+    let healths: Vec<Term> = s
+        .healths()
+        .into_iter()
+        .map(|(u, hp)| map(env, &[("user_id", u.encode(env)), ("hp", hp.encode(env))]))
+        .collect();
+    let (bx, by) = wild::BALLOON_AT;
+    map(
+        env,
+        &[
+            ("foes", foes.encode(env)),
+            ("health", healths.encode(env)),
+            ("max", sim::HEALTH.encode(env)),
+            ("due_ms", opt(env, w.beast_in_ms)),
+            ("balloon", pos(env, (bx, by, wild::START_Z))),
+        ],
+    )
+}
+
 fn event_term<'a>(env: Env<'a>, sim: &Sim, e: Event) -> Option<Term<'a>> {
     let (tag, payload) = match e {
         Event::Block(p, id) => (
@@ -304,6 +353,25 @@ fn event_term<'a>(env: Env<'a>, sim: &Sim, e: Event) -> Option<Term<'a>> {
                 map(env, &[("id", id.encode(env)), ("woolly", sh.woolly.encode(env))]),
             )
         }
+        Event::Foe(id) => (foe(), foe_term(env, sim.foe(id)?)),
+        Event::FoeGone(id, dead) => (
+            foe_gone(),
+            map(env, &[("id", id.encode(env)), ("dead", dead.encode(env))]),
+        ),
+        Event::FoeStrike(id) => (foe_strike(), map(env, &[("id", id.encode(env))])),
+        Event::Health(user, hp, hurt) => (
+            health(),
+            map(
+                env,
+                &[
+                    ("user_id", user.encode(env)),
+                    ("hp", hp.encode(env)),
+                    ("hurt", hurt.encode(env)),
+                ],
+            ),
+        ),
+        Event::Died(user) => (died(), map(env, &[("user_id", user.encode(env))])),
+        Event::Beast(due) => (beast(), map(env, &[("due_ms", opt(env, due))])),
         Event::Furniture(id) => (
             furniture_changed(),
             furniture_term(env, sim.furniture.get(&id)?),
@@ -367,6 +435,63 @@ fn event_term<'a>(env: Env<'a>, sim: &Sim, e: Event) -> Option<Term<'a>> {
 #[rustler::nif]
 fn bigbang(gx: i32, gy: i32, seed: u64, stage_ms: i64) -> Uni {
     ResourceArc::new(SimLock(Mutex::new(Sim::new(gx, gy, seed, stage_ms))))
+}
+
+/// A wilderness grown from `seed` (`wild.rs`, `sim/wilds.rs`).
+#[rustler::nif]
+fn wilderness(seed: u64, stage_ms: i64) -> Uni {
+    ResourceArc::new(SimLock(Mutex::new(Sim::wilderness(seed, stage_ms))))
+}
+
+/// Is world point `at` close enough to a wilderness's balloon home to
+/// leave on it?
+#[rustler::nif]
+fn by_balloon(u: Uni, at: Feet) -> NifResult<bool> {
+    Ok(lock(&u)?.by_balloon(at))
+}
+
+/// Is there nothing at all under world point `at`, all the way down?
+#[rustler::nif]
+fn over_nothing(u: Uni, at: Feet) -> NifResult<bool> {
+    Ok(lock(&u)?.over_nothing(at))
+}
+
+/// `user`, at `at`, hits animal `id` with the best weapon in the bag:
+/// `{:ok, %{damage, hp, loot: nil | [[item, n]]}, bag}`.
+#[rustler::nif]
+fn strike(env: Env, u: Uni, user: String, at: Feet, id: u32, bag: BagTerm) -> NifResult<Term> {
+    let mut b = bag_in(bag);
+    Ok(match lock(&u)?.strike(&user, at, id, &mut b) {
+        Ok(Struck { damage, hp, loot }) => {
+            let r = map(
+                env,
+                &[
+                    ("damage", damage.encode(env)),
+                    ("hp", hp.encode(env)),
+                    ("loot", opt(env, loot.map(|l| pairs(env, &l)))),
+                ],
+            );
+            (ok(), r, bag_out(b)).encode(env)
+        }
+        Err(e) => fail(env, e),
+    })
+}
+
+/// `user` eats an `item` from the bag: `{:ok, health, bag}`.
+#[rustler::nif]
+fn eat(env: Env, u: Uni, user: String, item: String, bag: BagTerm) -> NifResult<Term> {
+    let mut b = bag_in(bag);
+    Ok(match lock(&u)?.eat(&user, &item, &mut b) {
+        Ok(hp) => (ok(), hp, bag_out(b)).encode(env),
+        Err(e) => fail(env, e),
+    })
+}
+
+/// The bag of someone who died in the wilderness with `now`, having gone in
+/// with `before` (`items::after_death`).
+#[rustler::nif]
+fn bag_after_death(before: BagTerm, now: BagTerm) -> BagTerm {
+    bag_out(items::after_death(&bag_in(before), &bag_in(now)))
 }
 
 /// Every chunk key of a universe.
@@ -711,22 +836,23 @@ fn call_helper(env: Env, u: Uni, user: String, id: u32) -> NifResult<Term> {
 }
 
 /// Advance to `now_ms` with players standing where `players` say
-/// (`{id, on, {x, y, z}}`). Returns `{cows, moos, ships, helpers, sheep}`:
-/// rows of `{id, x, y, z, heading}` for the cows, helpers and sheep that
-/// moved, cows that mooed, and `[id, x, y, z, heading, vx, vy, vz, spin]`
+/// (`{id, on, {x, y, z}}`). Returns `{cows, moos, ships, helpers, sheep,
+/// foes}`: rows of `{id, x, y, z, heading}` for the cows, helpers, sheep and
+/// foes (the wilderness's animals) that moved, cows that mooed, and `[id, x, y, z, heading, vx, vy, vz, spin]`
 /// for ships.
 #[rustler::nif]
+#[allow(clippy::type_complexity)]
 fn tick(
     u: Uni,
     now_ms: i64,
     players: Vec<WalkerTerm>,
-) -> NifResult<(Vec<Row>, Vec<u32>, Vec<Vec<f64>>, Vec<Row>, Vec<Row>)> {
+) -> NifResult<(Vec<Row>, Vec<u32>, Vec<Vec<f64>>, Vec<Row>, Vec<Row>, Vec<Row>)> {
     let walkers: Vec<Walker> = players
         .into_iter()
         .map(|(id, on, at)| Walker { id, on, at })
         .collect();
     let out = lock(&u)?.tick(now_ms, &walkers);
-    Ok((out.cows, out.moos, out.ships, out.helpers, out.sheep))
+    Ok((out.cows, out.moos, out.ships, out.helpers, out.sheep, out.foes))
 }
 
 /// Everything that changed since last asked, as `{event, payload}`.
@@ -817,6 +943,7 @@ fn snapshot<'a>(env: Env<'a>, u: Uni) -> NifResult<Term<'a>> {
             ("ships", ships.encode(env)),
             ("helpers", helpers.encode(env)),
             ("open", s.open().to_vec().encode(env)),
+            ("wild", wild_term(env, &s)),
         ],
     ))
 }
@@ -869,6 +996,10 @@ fn catalog(env: Env) -> Term {
                     ("stack", i.stack.encode(env)),
                     ("block", opt(env, i.block)),
                     ("furniture", opt(env, i.furniture)),
+                    ("damage", opt(env, items::damage(i.name))),
+                    ("heals", opt(env, items::food(i.name))),
+                    // kept whatever happens in the wilderness
+                    ("bound", items::bound(i.name).encode(env)),
                 ],
             )
         })
@@ -881,6 +1012,7 @@ fn catalog(env: Env) -> Term {
             ("kinds", kinds.encode(env)),
             ("items", items.encode(env)),
             ("bag_slots", items::BAG_SLOTS.encode(env)),
+            ("kept_slots", items::KEPT_SLOTS.encode(env)),
             ("recipes", steps.encode(env)),
             ("stations", recipes::STATIONS.encode(env)),
             ("gestures", gestures.encode(env)),

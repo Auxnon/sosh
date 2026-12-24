@@ -29,7 +29,7 @@ defmodule Sosh.Players do
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
-  @doc "`%{name, universe, at, bag, wallet, crafting, stations}`; a new player starts in universe (0, 0)."
+  @doc "`%{name, universe, at, bag, wallet, crafting, stations, wild}`; a new player starts in universe (0, 0)."
   def get(name), do: GenServer.call(__MODULE__, {:get, name})
 
   def bag(name), do: get(name).bag
@@ -133,6 +133,21 @@ defmodule Sosh.Players do
   def move(name, u, at \\ nil),
     do: GenServer.call(__MODULE__, {:update, name, %{universe: u, at: at}})
 
+  @doc """
+  They've fallen from universe `from`, where they last stood at `at`, into
+  wilderness `u` (`Sosh.Wilderness`). The bag they have now is remembered:
+  anything more is what they found. `:ok` or `{:error, reason}`.
+  """
+  def enter_wild(name, u, from, at), do: GenServer.call(__MODULE__, {:enter_wild, name, u, from, at})
+
+  @doc """
+  They're out of the wilderness, back where they fell from. `:dead`, they
+  lose what they found there, but for the bag's first slots and bound
+  items. `{:ok, universe, lost, bag}`, `lost` as `[[item, count]]`.
+  """
+  def leave_wild(name, how) when how in [:alive, :dead],
+    do: GenServer.call(__MODULE__, {:leave_wild, name, how})
+
   @doc "They left universe `u` standing at `at`: they come back there."
   def left(name, u, at), do: GenServer.call(__MODULE__, {:left, name, u, at})
 
@@ -224,11 +239,43 @@ defmodule Sosh.Players do
     end
   end
 
+  def handle_call({:enter_wild, name, u, {gx, gy} = from, at}, _from, state) do
+    {p, state} = fetch(state, name)
+
+    if p.wild != nil or p.universe != from do
+      {:reply, {:error, "elsewhere"}, state}
+    else
+      at = if at, do: Tuple.to_list(at)
+      wild = %{"from" => [gx, gy], "at" => at, "bag" => bag_json(p.bag)}
+      if p.stations != [], do: push(name, "stations", %{stations: []})
+      {:reply, :ok, keep(state, %{p | universe: u, at: nil, stations: [], wild: wild})}
+    end
+  end
+
+  def handle_call({:leave_wild, name, how}, _from, state) do
+    {p, state} = fetch(state, name)
+
+    case p.wild do
+      nil ->
+        {:reply, {:error, "not_in_the_wilderness"}, state}
+
+      %{"from" => [gx, gy], "at" => at, "bag" => before} ->
+        bag = if how == :dead, do: Universe.bag_after_death(from_json(before), p.bag), else: p.bag
+        lost = lost(p.bag, bag)
+        at = if at, do: List.to_tuple(at)
+        if p.stations != [], do: push(name, "stations", %{stations: []})
+        p = %{p | universe: {gx, gy}, at: at, bag: bag, stations: [], wild: nil}
+        {:reply, {:ok, {gx, gy}, lost, bag}, keep(state, p)}
+    end
+  end
+
   def handle_call({:deposit, name, slot}, _from, state) do
     {p, state} = fetch(state, name)
     room = @wallet_max - p.wallet
 
-    with true <- is_integer(slot) and slot >= 0 || {:error, :no_such_slot},
+    # what's found in the wilderness isn't safe till it's out of there
+    with nil <- p.wild && {:error, :in_the_wilderness},
+         true <- is_integer(slot) and slot >= 0 || {:error, :no_such_slot},
          {"marbles:" <> n, 1} <- Enum.at(p.bag, slot) || {:error, :not_marbles},
          {n, ""} <- Integer.parse(n),
          true <- room > 0 || {:error, :wallet_full} do
@@ -245,7 +292,8 @@ defmodule Sosh.Players do
   def handle_call({:withdraw, name, n}, _from, state) do
     {p, state} = fetch(state, name)
 
-    with true <- is_integer(n) and n > 0 || {:error, :invalid_amount},
+    with nil <- p.wild && {:error, :in_the_wilderness},
+         true <- is_integer(n) and n > 0 || {:error, :invalid_amount},
          true <- n <= p.wallet || {:error, :not_enough},
          {:ok, bag} <- Universe.bag_add_marbles(p.bag, n) do
       p = %{p | bag: bag, wallet: p.wallet - n}
@@ -301,20 +349,13 @@ defmodule Sosh.Players do
   end
 
   defp new(name) do
-    p = %{name: name, universe: {0, 0}, at: nil, bag: Universe.starter_bag(), wallet: 0, crafting: %{}, stations: []}
+    p = %{name: name, universe: {0, 0}, at: nil, bag: Universe.starter_bag(), wallet: 0, crafting: %{}, stations: [], wild: nil}
     store(p)
     p
   end
 
   defp from_row(%Player{} = r) do
-    slots = Map.get(r.bag, "slots") || []
-
-    bag =
-      Enum.map(slots, fn
-        [i, n] -> {i, n}
-        _ -> nil
-      end)
-
+    bag = from_json(Map.get(r.bag, "slots") || [])
     at = if r.at, do: List.to_tuple(r.at)
     %{
       name: r.name,
@@ -323,8 +364,31 @@ defmodule Sosh.Players do
       bag: bag,
       wallet: r.wallet || 0,
       crafting: clean_crafting(r.crafting || %{}),
-      stations: clean_stations(r.stations || [])
+      stations: clean_stations(r.stations || []),
+      wild: r.wild
     }
+  end
+
+  defp from_json(slots) do
+    Enum.map(slots, fn
+      [i, n] -> {i, n}
+      _ -> nil
+    end)
+  end
+
+  # What `was` had that `now` doesn't, marbles as one number.
+  defp lost(was, now) do
+    now = totals(now)
+
+    for {item, n} <- Enum.sort(totals(was)), (gone = n - Map.get(now, item, 0)) > 0, do: [item, gone]
+  end
+
+  defp totals(bag) do
+    Enum.reduce(bag, %{}, fn
+      nil, acc -> acc
+      {"marbles:" <> n, _}, acc -> Map.update(acc, "marbles", String.to_integer(n), &(&1 + String.to_integer(n)))
+      {item, n}, acc -> Map.update(acc, item, n, &(&1 + n))
+    end)
   end
 
   defp store(%{name: name, universe: {gx, gy}, at: at, bag: bag, wallet: wallet} = p) do
@@ -334,9 +398,10 @@ defmodule Sosh.Players do
       %Player{name: name, gx: gx, gy: gy, at: at, bag: %{"slots" => bag_json(bag)},
         wallet: wallet,
         crafting: p.crafting,
-        stations: p.stations
+        stations: p.stations,
+        wild: p.wild
       },
-      on_conflict: {:replace, [:gx, :gy, :at, :bag, :wallet, :crafting, :stations, :updated_at]},
+      on_conflict: {:replace, [:gx, :gy, :at, :bag, :wallet, :crafting, :stations, :wild, :updated_at]},
       conflict_target: :name
     )
   end

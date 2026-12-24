@@ -18,6 +18,10 @@ defmodule Sosh.Player do
     # station kinds in range right now, set by the universe's sim
     field :stations, {:array, :string}, default: []
 
+    # in the wilderness (`Sosh.Wilderness`), where they fell from and the
+    # bag they had: %{"from" => [gx, gy], "at" => [x, y, z] | nil, "bag" => slots}
+    field :wild, :map
+
     timestamps(type: :utc_datetime)
   end
 end

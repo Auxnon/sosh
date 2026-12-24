@@ -243,6 +243,42 @@ defmodule SoshWeb.ActionChannel do
     |> answer(socket)
   end
 
+  # Fallen off an island at `at`, with nothing below but wild land; `from`
+  # is where we last stood. Replies {universe}: the wilderness we're in now
+  # (`Sosh.Wilderness`), to join as any other.
+  def handle_in("fall_action", %{"at" => at} = params, socket) do
+    with {:ok, {gx, gy}} <- Sosh.Wilderness.fall(u(socket), user(socket), name(socket), at, params["from"]) do
+      {:reply, {:ok, %{universe: [gx, gy]}}, socket}
+    end
+    |> answer(socket)
+  end
+
+  # Leave the wilderness on the balloon home, beside it, with everything.
+  # Replies {universe}: where we fell from.
+  def handle_in("escape_action", _params, socket) do
+    with {:ok, {gx, gy}} <- Sosh.Wilderness.escape(u(socket), user(socket), name(socket)) do
+      {:reply, {:ok, %{universe: [gx, gy]}}, socket}
+    end
+    |> answer(socket)
+  end
+
+  # Hit the wilderness's animal `foe` with the best weapon in the bag.
+  # Replies {damage, hp, loot (nil, or [[item, n]] if that killed it), bag}.
+  def handle_in("strike_action", %{"foe" => id}, socket) when is_integer(id) and id >= 0 do
+    with {:ok, struck, bag} <- Sim.strike(u(socket), user(socket), name(socket), id) do
+      {:reply, {:ok, Map.put(struck, :bag, bag)}, socket}
+    end
+    |> answer(socket)
+  end
+
+  # Eat an `item` from the bag, hurt in the wilderness. Replies {hp, bag}.
+  def handle_in("eat_action", %{"item" => item}, socket) when is_binary(item) and byte_size(item) <= 32 do
+    with {:ok, hp, bag} <- Sim.eat(u(socket), user(socket), name(socket), item) do
+      {:reply, {:ok, %{hp: hp, bag: bag}}, socket}
+    end
+    |> answer(socket)
+  end
+
   # Carried by someone: wriggle. `free: true` once we're out of their arms.
   def handle_in("wiggle", _params, socket) do
     with {:ok, free} <- Sim.wiggle(u(socket), user(socket)) do

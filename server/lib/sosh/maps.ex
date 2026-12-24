@@ -27,6 +27,10 @@ defmodule Sosh.Maps do
   universe) if it has none yet. nil if there's no such universe.
   """
   def get({gx, gy} = u) do
+    if Sosh.Universes.wild?(u), do: nil, else: kept({gx, gy})
+  end
+
+  defp kept({gx, gy} = u) do
     case Repo.one(from r in UniverseRecord, where: r.gx == ^gx and r.gy == ^gy, select: {r.map, r.map_at}) do
       nil ->
         nil

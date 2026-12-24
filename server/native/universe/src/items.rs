@@ -39,6 +39,16 @@ const fn plain(name: &'static str) -> ItemInfo {
     }
 }
 
+/// One to a slot.
+const fn single(name: &'static str) -> ItemInfo {
+    ItemInfo {
+        name,
+        stack: 1,
+        block: None,
+        furniture: None,
+    }
+}
+
 const fn furniture(name: &'static str, stack: u16) -> ItemInfo {
     ItemInfo {
         name,
@@ -68,6 +78,17 @@ pub const ITEMS: &[ItemInfo] = &[
     plain("wool"),
     plain("yarn"),
     plain("cloth"),
+    // the wilderness's: what's found there, and weapons to go in with
+    plain("stick"),
+    plain("berries"),
+    plain("meat"),
+    plain("hide"),
+    plain("fang"),
+    plain("horn"),
+    single("club"),
+    single("spear"),
+    single("fang_spear"),
+    single("sword"),
     // stations that pack into a bag (`recipes::STATIONS`)
     furniture("veneer", 1),
     furniture("bench", 1),
@@ -114,6 +135,80 @@ pub const ITEMS: &[ItemInfo] = &[
         furniture: Some("marbles"),
     },
 ];
+
+/// Weapons, how hard each hits, and how much further than an arm it reaches.
+/// Bare hands hit for `FIST`.
+pub const WEAPONS: &[(&str, u32, f64)] = &[
+    ("stick", 2, 0.2),
+    ("club", 3, 0.2),
+    ("spear", 4, 0.9),
+    ("fang_spear", 6, 0.9),
+    ("sword", 8, 0.4),
+];
+pub const FIST: u32 = 1;
+
+/// Food, and how much health it gives back.
+pub const FOOD: &[(&str, u32)] = &[("berries", 12), ("carrot", 15), ("meat", 30)];
+
+/// Bound to whoever has them: kept whatever happens in the wilderness.
+pub const BOUND: &[&str] = &["hyperdoor", "sign"];
+
+/// The slots at the front of a bag that are kept whatever happens there.
+pub const KEPT_SLOTS: usize = 3;
+
+/// The best weapon in a bag: how hard it hits and its extra reach.
+pub fn weapon_in(slots: &[Slot]) -> (u32, f64) {
+    WEAPONS
+        .iter()
+        .filter(|(i, ..)| count(slots, i) > 0)
+        .max_by_key(|w| w.1)
+        .map_or((FIST, 0.0), |w| (w.1, w.2))
+}
+
+pub fn food(item: &str) -> Option<u32> {
+    FOOD.iter().find(|f| f.0 == item).map(|f| f.1)
+}
+
+/// How hard a weapon hits, for one.
+pub fn damage(item: &str) -> Option<u32> {
+    WEAPONS.iter().find(|w| w.0 == item).map(|w| w.1)
+}
+
+pub fn bound(item: &str) -> bool {
+    BOUND.contains(&item) || info(item).is_some_and(|i| BOUND.contains(&i.name))
+}
+
+/// What's left of `now`, the bag of someone who died in the wilderness
+/// after going in with `before`. The first `KEPT_SLOTS` slots and bound
+/// items are safe. Of the rest they keep as much of each thing as they came
+/// with, so only what they found there goes.
+pub fn after_death(before: &[Slot], now: &[Slot]) -> Vec<Slot> {
+    let safe = |i: usize, s: &Stack| i < KEPT_SLOTS || bound(&s.item);
+    let marbles = |s: &Stack| marbles_in(&s.item);
+    let purse: u32 = before.iter().flatten().filter_map(marbles).sum();
+    let mut out: Vec<Slot> = now
+        .iter()
+        .enumerate()
+        .map(|(i, s)| s.clone().filter(|s| safe(i, s)))
+        .collect();
+    let held: u32 = out.iter().flatten().filter_map(marbles).sum();
+    let mut coins = purse.saturating_sub(held);
+    for (i, s) in now.iter().enumerate() {
+        let Some(s) = s.as_ref().filter(|s| !safe(i, s)) else {
+            continue;
+        };
+        if let Some(n) = marbles(s) {
+            let k = n.min(coins);
+            coins -= k;
+            out[i] = (k > 0).then(|| Stack { item: marble_bag(k), n: 1 });
+        } else {
+            let left = count(before, &s.item).saturating_sub(count(&out, &s.item));
+            let k = left.min(s.n as u32) as u16;
+            out[i] = (k > 0).then(|| Stack { item: s.item.clone(), n: k });
+        }
+    }
+    out
+}
 
 /// Most marbles one bag of them holds.
 pub const MARBLE_BAG_MAX: u32 = 99_999;

@@ -195,7 +195,12 @@ defmodule Sosh.Chat do
 
           {to, item, count} ->
             # the items leave the bag first: if they can't, nothing is sent
-            case Players.update_bag(me.handle, &Universe.bag_take(&1, item, count)) do
+            taken =
+              if Players.get(me.handle).wild,
+                do: {:error, "in_the_wilderness"},
+                else: Players.update_bag(me.handle, &Universe.bag_take(&1, item, count))
+
+            case taken do
               {:ok, bag} ->
                 bag_changed(me, bag)
                 {:ok, insert(me, place, body, {to, item, count}, media)}
@@ -330,6 +335,13 @@ defmodule Sosh.Chat do
   # settle, in one conditional update so two can't both win; then the
   # items go in their bag, and if they don't fit it's sealed again.
   defp settle(me, message_id, how) do
+    # they'd be lost with whatever else is found there
+    if Players.get(me.handle).wild,
+      do: {:error, :in_the_wilderness},
+      else: settle_now(me, message_id, how)
+  end
+
+  defp settle_now(me, message_id, how) do
     {owner_field, field} =
       if how == :claim, do: {:recipient_id, :claimed_at}, else: {:author_id, :cancelled_at}
 

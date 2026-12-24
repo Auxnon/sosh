@@ -42,6 +42,8 @@ defmodule SoshWeb.RoomChannel do
   @max_body 280
   # a universe's cells run -48..47; leave room to stand at its edge
   @max_coord 49
+  # a wilderness goes on and on (`wild.rs`)
+  @max_wild 4100
   # how far from a ship's middle someone can stand on it
   @max_local 16
   @max_index 63
@@ -110,6 +112,8 @@ defmodule SoshWeb.RoomChannel do
   @doc false
   def here(key, name, account_id) do
     with {:ok, u} <- Universes.parse(key) do
+      # (someone whose wilderness went without them is home again after this)
+      Sosh.Wilderness.still_in(name)
       there = Players.get(name).universe
 
       there =
@@ -133,7 +137,7 @@ defmodule SoshWeb.RoomChannel do
 
   def handle_info({:after_join, player}, socket) do
     now = Lobby.now()
-    push(socket, "snapshot", %{players: Enum.map(Lobby.list(), &public(&1, now))})
+    push(socket, "snapshot", %{players: Enum.map(Lobby.list(socket.assigns.universe), &public(&1, now))})
     broadcast_from!(socket, "joined", public(player, now))
     {:noreply, socket}
   end
@@ -164,11 +168,12 @@ defmodule SoshWeb.RoomChannel do
 
   def handle_in("move", %{"at" => at} = payload, socket) do
     {on, local} = clean_aboard(payload["on"], payload["local"])
+    far = if Universes.wild?(socket.assigns.universe), do: @max_wild, else: @max_coord
 
     motion = %{
-      at: clean_vec(at),
+      at: clean_vec(at, far),
       v: clean_velocity(payload["v"]),
-      to: clean_to(payload["to"]),
+      to: clean_to(payload["to"], far),
       on: on,
       local: local
     }
@@ -243,12 +248,12 @@ defmodule SoshWeb.RoomChannel do
 
   def clean_name(_), do: "guest"
 
-  defp clean_vec([x, y, z]) when is_number(x) and is_number(y) and is_number(z) do
-    [x, y] = Enum.map([x, y], &(&1 |> max(-@max_coord) |> min(@max_coord)))
+  defp clean_vec([x, y, z], far) when is_number(x) and is_number(y) and is_number(z) do
+    [x, y] = Enum.map([x, y], &(&1 |> max(-far) |> min(far)))
     [x, y, z |> max(-32) |> min(32)]
   end
 
-  defp clean_vec(_), do: [0, 0, 0]
+  defp clean_vec(_, _), do: [0, 0, 0]
 
   defp clean_aboard(on, [x, y, z])
        when is_integer(on) and on > 0 and is_number(x) and is_number(y) and is_number(z) do
@@ -257,11 +262,11 @@ defmodule SoshWeb.RoomChannel do
 
   defp clean_aboard(_, _), do: {0, nil}
 
-  defp clean_to([x, y]) when is_number(x) and is_number(y) do
-    Enum.map([x, y], &(&1 |> max(-@max_coord) |> min(@max_coord)))
+  defp clean_to([x, y], far) when is_number(x) and is_number(y) do
+    Enum.map([x, y], &(&1 |> max(-far) |> min(far)))
   end
 
-  defp clean_to(_), do: nil
+  defp clean_to(_, _), do: nil
 
   # The same motion as before, from about where it predicted they'd be: a
   # heartbeat everyone already agrees with.
