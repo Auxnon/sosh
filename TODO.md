@@ -38,14 +38,22 @@ the place to do it is in brackets.
 - [ ] When a fall isn't with a friend or strangers, three in ten land in one
       left standing, if there is one. (`@leftover` in wilderness.ex)
 - [ ] Closing the game in there leaves you in it. If it's gone when you're
-      back, that counts as dying. Too harsh for a dropped connection?
-      (45s empty before it can go: `wild_sleep_after_ms`)
+      back, that counts as dying. It's now left alone for 24 hours; each day
+      it stands empty after that it has an even chance of going.
+      (`@stands_ms` in wilderness.ex)
 - [ ] The wallet, presents and hyperdoors don't work in there, or anything
       found could be sent home without the balloon.
 - [ ] The numbers: 100 health, mending 2 a second after 6 quiet seconds; the
       beast has 700 and hits for 60, a sword hits for 8. (sim/wilds.rs)
 - [ ] Digging a trunk fells the whole tree. Small animals keep 9 blocks from
       the balloon; the beast doesn't.
+- [ ] The camera looks down more steeply in the wilderness only; islands keep
+      the old angle. Steeper there too? (`WILD_ALT` in wild.lua, `CAM` in
+      main.lua)
+- [ ] A caught frog brings its own aquarium: placing it outside the
+      wilderness is all it takes. Or should the aquarium be crafted first?
+- [ ] Rocks and mushrooms only grow in the wilderness; on the islands they're
+      brought or, rocks, made from stone.
 - [ ] Others don't see you swing yet, nor the weapon in your hand.
 
 ## To check on a device

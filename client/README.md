@@ -9,7 +9,8 @@ behave identically.
 client/
   scripts/   Lua (silt): main (app, network), tools (keys, pointer), hud, phx,
              avatar, world, blocks, farm, carry, furniture, ships (and
-             helpers), wild (the wilderness), bag, ui, util
+             helpers), wild (the wilderness), woods (trees, rocks, mushrooms,
+             sails: blocks drawn as models), bag, ui, util
   assets/    generated models (.glb) and tile textures
   tools/     gen_assets.py — regenerates assets/, the player and faces from the
              old web client's front/public/models/player.glb and faces.png
@@ -158,19 +159,27 @@ spinning wheel, back and forth across the loom. Each go makes a batch
 from 4 yarn) and a cleaner stroke makes more of it, half at worst. What's made flies to the bag. Furniture too big for a bag asks
 whether to build it there (aim it like placing, R turns it) or carry it.
 
-**Furniture**: chests, drawers, dressers, table, stool, wardrobe, bed,
-doors, the stations. Chests, drawers, dressers and wardrobes hold things. Most
-furniture stays whole: carry it (one thing at a time) to move it. Drawers
-and stools pack into the bag when empty. Dressers and wardrobes are heavy
-and take two to lift: another player, or a helper (Porter and Hob on the
-plaza; one on every home island). Digging furniture breaks it: half of
-what it was made of comes back, and everything it held. Whatever doesn't
-fit in your bag is left in a sack. Clicking empty furniture with the walk
-tool offers to **break** it for three quarters of its parts (the button
-on the right does it for what you hold). Blueprints laid out before
-recipes still stand as scaffolding: click one to take it down and get
-back what was put in. Holding something heavy alone pins you where you
-stand until a second carrier takes hold: put it down or break it.
+**Furniture**: chests, drawers, dressers, table, stool, chair, sofa,
+bookshelf, lamp, wardrobe, bed, doors, the stations. Click a stool, chair,
+sofa or rock with the walk tool to sit on it; moving gets you up. Chests,
+drawers, dressers, bookshelves and wardrobes hold things. Most furniture
+stays whole: carry it (one thing at a time) to move it. Drawers and stools
+pack into the bag when empty. Dressers and wardrobes are heavy (so are sofas
+and bookshelves) and take two to lift: another player, or a helper (Porter
+and Hob on the plaza; one on every home island). Digging furniture breaks
+it: half of what it was made of comes back, and everything it held. Whatever
+doesn't fit in your bag is left in a sack. Clicking empty furniture with the
+walk tool offers to **break** it for three quarters of its parts (the button
+on the right does it for what you hold). Blueprints laid out before recipes
+still stand as scaffolding: click one to take it down and get back what was
+put in. Holding something heavy alone pins you where you stand until a
+second carrier takes hold: put it down or break it.
+
+**Sails** are canvas blocks (4 from a cloth, by hand). They're cut to fit:
+one with nothing over it and nothing beside it on one side is a triangle, so
+a stair of them against a mast is a taut sail. **Rocks** are 2 stone, by
+hand. **Mushrooms** grow in the wilderness: chanterelles, porcini and young
+ink caps can be eaten, fly agarics and moonshrooms are for looking at.
 
 **Sheep** wander the islands. Click one in reach with the walk tool to
 shear it for wool (it grows back); spin the wool into yarn, weave the yarn
@@ -434,7 +443,9 @@ Inside a server, the client also joins two channels for its universe:
     `wild`: `foes`, everyone's `health`, `max`, `due_ms` until the great
     beast, and where the `balloon` is. There, `strike_action` (`foe`)
     replies `damage`, `hp`, `loot` (if that killed it) and `bag`;
-    `eat_action` (`item`) replies `hp` and `bag`; `escape_action`, by the
+    `catch_action` (`foe`, a frog) replies `bag`; a `frog` placed
+    anywhere else is an aquarium with it in, but in the wilderness it hops
+    off. `eat_action` (`item`) replies `hp` and `bag`; `escape_action`, by the
     balloon, replies the `universe` you're back in. Broadcasts: `foes`
     (rows), `foe`, `foe_strike` (it's drawing back), `foe_gone`, `health`,
     `beast` (`due_ms`, nil once it's here) and `fell` (`user_id`, `to`,
