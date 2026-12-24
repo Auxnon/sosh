@@ -175,7 +175,7 @@ pub struct Struck {
 /// Blocks of the wilderness nobody can dig: the balloon home and its
 /// mooring, and the very bottom.
 pub fn held_fast(p: Pos) -> bool {
-    p.2 <= wild::WILD_Z.0 || wild::of_balloon(p)
+    p.2 <= wild::BOTTOM || wild::of_balloon(p)
 }
 
 type Feet = [(String, f64, f64, f64)];

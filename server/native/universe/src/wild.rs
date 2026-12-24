@@ -30,6 +30,9 @@ const SPAN: i32 = TILE * REGION as i32;
 pub const WILD_HALF: i32 = 4096;
 /// Its blocks' heights: two chunks, the ground in the lower one's top.
 pub const WILD_Z: (i32, i32) = (-16, 16);
+/// The lowest layer of ground, which nobody digs through: shallow, as every
+/// block of it is one more for clients to keep.
+pub const BOTTOM: i32 = -2;
 /// Where people land: the middle of the start's clearing.
 pub const START: (i32, i32) = (16, 16);
 /// The height feet are at round the start.
@@ -325,7 +328,7 @@ impl Gen {
                     for lx in 0..TILE {
                         let (x, y) = (x0 + lx, y0 + ly);
                         let h = self.height(x, y);
-                        for z in WILD_Z.0..h {
+                        for z in BOTTOM..h {
                             let b = match h - 1 - z {
                                 0 if on_path(&t, lx, ly) => PATH,
                                 0 => GRASS,
