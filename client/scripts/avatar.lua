@@ -118,6 +118,7 @@ function Avatar.new(id, name, x, y, z, face, anim, character)
 	a.clip = nil -- the clip the model is playing
 	-- stepping up: drawn this far (<= 0) under z, easing back up (climb)
 	a.climb = 0
+	a.turf = 0
 	a.climb_by = 0 -- the whole step
 	a.climb_wall = false -- a full block (a scramble), not the smooth ground
 	-- digging: {t = seconds in, at = {x, y, z} the block's middle} (dig.lua)
@@ -277,6 +278,7 @@ function Avatar:settle()
 	self.ivy = 0
 	self.skid = false
 	self.climb = 0
+	self.turf = 0 -- how far the lawn lifts our feet (Lawn.lift)
 	self.climb_wall = false
 end
 
@@ -601,6 +603,7 @@ function Avatar:update(dt)
 	end
 
 	self:ease_climb(dt)
+	self:ease_turf(dt)
 	self:face_dig(dt)
 
 	if self.emote_t > 0 then
@@ -627,7 +630,7 @@ function Avatar:start_climb(by, on)
 		local cy = Blocks.cell(self.y)
 		local cz = flr(self.z + by + 0.01) - 1
 		local id = Blocks.get(cx, cy, cz)
-		smooth = id == 1 or id == 2
+		smooth = SMOOTH[id] == true
 	end
 	self.climb = self.climb - by
 	if self.climb < -AV_CLIMB_MAX then
@@ -635,6 +638,16 @@ function Avatar:start_climb(by, on)
 	end
 	self.climb_by = -self.climb
 	self.climb_wall = not smooth
+end
+
+-- The steps in the turf are only drawn (lawn.lua), so our feet are only
+-- drawn on them.
+function Avatar:ease_turf(dt)
+	local want = 0
+	if self.on == nil then
+		want = Lawn.lift(self.bx, self.by, self.z)
+	end
+	self.turf = self.turf + (want - self.turf) * U.rate(16, dt)
 end
 
 function Avatar:ease_climb(dt)
@@ -665,7 +678,7 @@ end
 
 -- Where the feet are drawn: z, less what's still to climb.
 function Avatar:drawn_z()
-	return self.z + self.climb
+	return self.z + self.climb + self.turf
 end
 
 -- Digging and standing still: turn to face the block.

@@ -25,6 +25,12 @@ DIG_AT_ONCE = { true, true, true, true, true, false, false, false, false, true, 
 for id = 20, 28 do
 	DIG_AT_ONCE[id] = true -- logs, mushrooms, sails, rocks; not trees, which come down whole
 end
+for id = 29, 31 do
+	DIG_AT_ONCE[id] = false
+end
+for id = 32, 35 do
+	DIG_AT_ONCE[id] = true
+end
 
 -- Is (the world's, or ship `on`'s) `cell` one we could queue from here?
 function Dig.can_queue(me, cell, on)
@@ -348,6 +354,10 @@ CHIP_TEXTURES = {
 	rail = true,
 	helm = true,
 	leaves = true,
+	cliff = true,
+	moss = true,
+	sand = true,
+	meadow = true,
 }
 
 -- and what flies off the blocks that are models
@@ -356,6 +366,9 @@ CHIPS_OF = {
 	oak = "wood",
 	pine = "wood",
 	birch = "wood",
+	cherry = "wood",
+	maple = "wood",
+	toadstool = "wood",
 	log = "wood",
 	rock = "stone",
 	sail = "balloon",

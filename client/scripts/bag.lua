@@ -64,6 +64,7 @@ ITEM_COLORS = {
 	frog = "BAE83E",
 	sail = "F0E4C8",
 	rock = "888C96",
+	sand = "EAD8A8",
 	chair = "C4966A",
 	lamp = "F4ECD6",
 	plank = "C4966A",

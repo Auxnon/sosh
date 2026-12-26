@@ -1056,10 +1056,16 @@ def woods_models():
     oak = ((112, 80, 54), (96, 68, 46), (82, 57, 40))
     pine = ((104, 68, 52), (86, 56, 44), (70, 46, 38))
     birch = ((226, 220, 206), (212, 206, 192), (236, 232, 220))
+    cherry = ((112, 74, 66), (94, 60, 56), (130, 90, 78))
+    maple = ((124, 98, 76), (106, 82, 64), (90, 68, 54))
+    stalk = ((240, 230, 210), (228, 216, 194), (248, 242, 226))
     for name, tones, flecks, r0, r1 in (
         ("oak", oak, None, 0.36, 0.27),
         ("pine", pine, None, 0.3, 0.2),
         ("birch", birch, (62, 56, 54), 0.24, 0.19),
+        ("cherry", cherry, None, 0.28, 0.2),
+        ("maple", maple, None, 0.32, 0.23),
+        ("toadstool", stalk, None, 0.36, 0.26),
     ):
         im, uv = atlas(bark_swatch(tones, 5, flecks), wood_end())
         save_model(f"trunk_{name}", lathe([ring(0, 0, 0, r0), ring(0, 0, 1, r1)], uv(0), uv(1)), im)
@@ -1109,6 +1115,44 @@ def woods_models():
         blob(-0.25, -0.2, 0.0, 0.8, 1.4, 9, uv(0)),
     )
     save_model("crown_birch", crown, im)
+
+    # the islands' own: a cherry in blossom, spreading and flat-topped; a
+    # maple turned, all points of fire; a toadstool as tall as either
+    im, uv = atlas(
+        noise_swatch(((246, 184, 206), (252, 204, 220), (236, 162, 190), (255, 226, 234)), 51),
+        noise_swatch(((252, 208, 224), (255, 226, 236), (244, 186, 208), (255, 240, 244)), 53),
+    )
+    crown = merge(
+        blob(0, 0, -0.7, 1.7, 1.5, 3, uv(0)),
+        blob(1.05, 0.3, -0.45, 1.05, 1.2, 2, uv(1)),
+        blob(-0.95, 0.6, -0.3, 1.0, 1.15, 7, uv(1)),
+        blob(-0.2, -1.05, -0.4, 1.05, 1.15, 5, uv(0)),
+        blob(0.15, 0.1, 0.3, 1.05, 1.0, 6, uv(1)),
+    )
+    save_model("crown_cherry", crown, im)
+    im, uv = atlas(
+        noise_swatch(((222, 122, 48), (234, 146, 58), (204, 96, 42), (242, 172, 72)), 55),
+        noise_swatch(((208, 84, 44), (226, 110, 52), (188, 66, 40), (238, 146, 62)), 57),
+    )
+    crown = merge(
+        blob(0, 0, -1.3, 1.55, 2.0, 8, uv(1)),
+        blob(0.6, -0.4, -0.5, 1.15, 1.7, 2, uv(0)),
+        blob(-0.6, 0.45, -0.2, 1.05, 1.6, 5, uv(0)),
+        blob(0.05, 0.05, 0.6, 0.8, 1.35, 1, uv(1)),
+    )
+    save_model("crown_maple", crown, im)
+    im, uv = atlas(
+        noise_swatch(((206, 54, 48), (218, 66, 56), (194, 44, 42)), 59),
+        noise_swatch(((244, 232, 212), (232, 218, 196)), 61),
+    )
+    k = lumpy(4, 0.05)
+    cap = lathe([ring(0, 0, z, r, wobble=k) for z, r in ((-0.35, 1.45), (-0.2, 1.75), (0.25, 1.6), (0.7, 1.1), (0.95, 0.4))], uv(0), uv(0))
+    gills = lathe([ring(0, 0, -0.12, 0.3), ring(0, 0, -0.42, 1.3, wobble=k)][::-1], uv(1), uv(1))
+    spots = [
+        lathe([ring(x, y, z, r, turn=0.2), ring(x * 1.04, y * 1.04, z + 0.12, r * 0.6, turn=0.2)], uv(1), uv(1))
+        for x, y, z, r in ((0.1, 0.05, 0.88, 0.34), (0.95, 0.5, 0.5, 0.3), (-0.8, 0.75, 0.52, 0.34), (-0.7, -0.85, 0.46, 0.28), (0.55, -1.0, 0.5, 0.32), (1.35, -0.3, 0.2, 0.22), (-1.4, 0.0, 0.18, 0.24), (0.1, 1.38, 0.2, 0.22))
+    ]
+    save_model("crown_toadstool", merge(cap, gills, *spots), im)
 
     # a bush, one cell of thicket
     im, uv = atlas(

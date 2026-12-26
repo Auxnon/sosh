@@ -629,7 +629,7 @@ function plant_cell(hit)
 	local y = h[2]
 	local z = h[3] + 1
 	if Farm.get(x, y, z) == nil then
-		if hit.id ~= 1 and hit.id ~= 2 then
+		if hit.id ~= 1 and hit.id ~= 2 and hit.id ~= MEADOW then
 			return nil -- grass or dirt only
 		end
 		if Blocks.get(x, y, z) ~= 0 then

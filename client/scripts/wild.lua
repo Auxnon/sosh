@@ -288,7 +288,7 @@ function Wild.update(me)
 		local e = f.ent
 		e.x = f.x + cos(f.h) * off
 		e.y = f.y + sin(f.h) * off
-		e.z = f.z + lift + DRAW_DZ
+		e.z = f.z + lift + DRAW_DZ + Lawn.lift(f.x, f.y, f.z)
 		e.rz = f.h
 	end
 	if Wild.hurt_t > 0 then

@@ -31,15 +31,25 @@ SHROOM_LO = 22
 SHROOM_HI = 26
 SAIL = 27
 ROCK = 28
-TREE_KINDS = { "oak", "pine", "birch" }
+TOP_LO = 29 -- and the islands' own tops: cherry, maple, toadstool
+TOP_HI = 31
+TREE_KINDS = {}
+TREE_KINDS[17] = "oak"
+TREE_KINDS[18] = "pine"
+TREE_KINDS[19] = "birch"
+TREE_KINDS[29] = "cherry"
+TREE_KINDS[30] = "maple"
+TREE_KINDS[31] = "toadstool"
 ROCK_TOP = 0.55 -- where you sit on one, over its cell's base
 
 WOODS_NEAR = 20 -- tiles: drawn this near, in the wilderness
 WOODS_FAR = 23 -- and dropped past this
 WOODS_WORK = 160 -- changed cells worked out a frame, at most
-CROWN_CLEAR = 6.5 -- crowns this near us are out of the way
+CROWN_CLEAR = 6.5 -- crowns this near us are out of the way, in the wilderness
+CROWN_CLEAR_HOME = 2.4 -- and on the islands, where they're further apart
 CROWN_LINE = 2.6 -- and those this near the line to the camera
 CROWN_TUFT = 0.22 -- what's left of one
+CROWN_TUFT_HOME = 0.5 -- and on the islands
 CROWN_EASE = 5
 
 function Woods.reset()
@@ -56,7 +66,7 @@ function Woods.reset()
 end
 
 function Woods.is_tree(id)
-	return id >= TREE_LO and id <= TREE_HI
+	return (id >= TREE_LO and id <= TREE_HI) or (id >= TOP_LO and id <= TOP_HI)
 end
 
 function Woods.is_shroom(id)
@@ -64,7 +74,7 @@ function Woods.is_shroom(id)
 end
 
 function Woods.owns(id)
-	return id >= LEAVES and id <= ROCK
+	return id >= LEAVES and id <= TOP_HI
 end
 
 -- Cell (x, y, z) went from `was` to `id`.
@@ -119,50 +129,70 @@ function Woods.look(c)
 		by = {}
 		Woods.by[ck] = by
 	end
-	local old = by[c.k]
+	if c.z ~= nil then
+		local p = Woods.thing_at(c.x, c.y, c.z)
+		Woods.keep(by, c.k, p)
+		return
+	end
+	-- every tree up this column: there may be an island over another
+	local n = 0
+	local base = nil
+	local low = 0
+	local high = CHUNK - 1
+	if not Wild.on then
+		low = -CHUNK * 2
+		high = CHUNK * 2 - 1
+	end
+	for z = low, high do
+		local id = Blocks.get(c.x, c.y, z)
+		if Woods.is_tree(id) then
+			if base == nil then
+				base = z
+			end
+			local over = Blocks.get(c.x, c.y, z + 1)
+			if id ~= TREE_LO or not Woods.is_tree(over) then
+				n = n + 1
+				local p = Woods.tree_at(c.x, c.y, base, z, id)
+				local tk = c.k .. ":" .. tostring(n)
+				Woods.keep(by, tk, p)
+				base = nil
+			end
+		end
+	end
+	-- and those that were there and aren't
+	n = n + 1
+	local gone = c.k .. ":" .. tostring(n)
+	while by[gone] ~= nil do
+		Woods.keep(by, gone, nil)
+		n = n + 1
+		gone = c.k .. ":" .. tostring(n)
+	end
+end
+
+-- What's known by `k` in this chunk column is `p` now (or nothing).
+function Woods.keep(by, k, p)
+	local old = by[k]
 	if old ~= nil then
 		Woods.drop(old)
-		by[c.k] = nil
-	end
-	local p = nil
-	if c.z == nil then
-		p = Woods.tree_at(c.x, c.y)
-	else
-		p = Woods.thing_at(c.x, c.y, c.z)
+		by[k] = nil
 	end
 	if p == nil then
 		return
 	end
-	p.k = c.k
-	by[c.k] = p
+	p.k = k
+	by[k] = p
 	if Woods.in_range(p, WOODS_NEAR) then
 		Woods.show(p)
 	end
 end
 
-function Woods.tree_at(x, y)
-	local base = nil
-	local top = nil
-	local kind = 0
-	for z = 0, CHUNK - 1 do
-		local id = Blocks.get(x, y, z)
-		if Woods.is_tree(id) then
-			if base == nil then
-				base = z
-			end
-			top = z
-			kind = id
-		end
-	end
-	if base == nil then
-		return nil
-	end
+function Woods.tree_at(x, y, base, top, kind)
 	local p = {}
 	p.x = x
 	p.y = y
 	p.z = base
 	p.h = top - base + 1
-	p.tree = TREE_KINDS[kind - TREE_LO] or "oak"
+	p.tree = TREE_KINDS[kind] or "oak"
 	p.rz = Woods.any(x, y, 1) * math.pi * 2
 	p.big = 0.88 + Woods.any(x, y, 2) * 0.3
 	return p
@@ -300,8 +330,16 @@ function Woods.crown_open(p)
 	end
 	local dx = p.x - me.x
 	local dy = p.y - me.y
-	if dx * dx + dy * dy < CROWN_CLEAR * CROWN_CLEAR then
-		return CROWN_TUFT
+	local near = CROWN_CLEAR_HOME
+	local line = 1.7
+	local tuft = CROWN_TUFT_HOME
+	if Wild.on then
+		near = CROWN_CLEAR
+		line = CROWN_LINE
+		tuft = CROWN_TUFT
+	end
+	if dx * dx + dy * dy < near * near then
+		return tuft
 	end
 	-- near the line from us to the camera, over the ground
 	local cx = CAM.x - me.x
@@ -311,11 +349,22 @@ function Woods.crown_open(p)
 		local t = U.clamp((dx * cx + dy * cy) / l2, 0, 1.2)
 		local ox = dx - cx * t
 		local oy = dy - cy * t
-		if ox * ox + oy * oy < CROWN_LINE * CROWN_LINE then
-			return CROWN_TUFT
+		if ox * ox + oy * oy < line * line then
+			return tuft
 		end
 	end
 	return 1
+end
+
+function Woods.ease_crown(p, dt)
+	if p.crown == nil then
+		return
+	end
+	local want = Woods.crown_open(p)
+	if math.abs(want - p.open) > 0.01 then
+		p.open = p.open + (want - p.open) * U.rate(CROWN_EASE, dt)
+		p.crown.scale = p.open * p.big
+	end
 end
 
 function Woods.update(dt)
@@ -328,7 +377,13 @@ function Woods.update(dt)
 		Woods.look(c)
 		n = n - 1
 	end
-	if not Wild.on or APP.me == nil then
+	if APP.me == nil then
+		return
+	end
+	if not Wild.on then
+		for k, p in pairs(Woods.live) do
+			Woods.ease_crown(p, dt)
+		end
 		return
 	end
 	-- a chunk column a frame, of the twenty-five round us
@@ -346,15 +401,8 @@ function Woods.update(dt)
 		end
 	end
 	local far = {}
-	local ease = U.rate(CROWN_EASE, dt)
 	for k, p in pairs(Woods.live) do
-		if p.crown ~= nil then
-			local want = Woods.crown_open(p)
-			if math.abs(want - p.open) > 0.01 then
-				p.open = p.open + (want - p.open) * ease
-				p.crown.scale = p.open * p.big
-			end
-		end
+		Woods.ease_crown(p, dt)
 		if not Woods.in_range(p, WOODS_FAR) then
 			table.insert(far, p)
 		end

@@ -144,7 +144,7 @@ function Herd.update(me)
 		local e = c.ent
 		e.x = c.x
 		e.y = c.y
-		e.z = c.z + DRAW_DZ
+		e.z = c.z + DRAW_DZ + Lawn.lift(c.x, c.y, c.z)
 		e.rz = c.h
 	end
 end
@@ -310,7 +310,7 @@ function Flock.update()
 		local e = sh.ent
 		e.x = sh.x
 		e.y = sh.y
-		e.z = sh.z + DRAW_DZ
+		e.z = sh.z + DRAW_DZ + Lawn.lift(sh.x, sh.y, sh.z)
 		e.rz = sh.h
 	end
 end

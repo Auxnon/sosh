@@ -70,7 +70,11 @@ MARKER_LIFT = 0.51 -- over the block's cell: on its top (blocks draw centred on 
 -- Put entity `e` on top of block (x, y, z) of `on`'s frame at `scale`,
 -- turned by `turn`; parked if that frame's gone.
 function Marker.place(e, x, y, z, on, scale, turn)
-	local wx, wy, wz, rz = Ships.frame_pos(on, x, y, z + MARKER_LIFT)
+	local up = 0
+	if on == nil then
+		up = Lawn.lift(x, y, z + 1)
+	end
+	local wx, wy, wz, rz = Ships.frame_pos(on, x, y, z + MARKER_LIFT + up)
 	if wx == nil or scale <= 0 then
 		e.z = MARKER_PARK
 		return

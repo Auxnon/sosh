@@ -802,6 +802,7 @@ function world_frame()
 	Voice.update(U.dt)
 	Furn.update()
 	Woods.update(U.dt)
+	Lawn.update(U.dt)
 
 	if me ~= nil then
 		place_camera(me.x, me.y, follow_z(me:drawn_z(), U.dt))

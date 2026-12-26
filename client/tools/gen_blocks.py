@@ -287,7 +287,70 @@ def leaves():
     return im
 
 
+def meadow():
+    """Grass let grow: the same greens, so it blends into plain grass, with
+    longer blades and more in flower."""
+    dark, base, light = (74, 140, 66, 255), (94, 164, 78, 255), (116, 186, 90, 255)
+    im = mottled(dark, base, light, 7)
+    r = rng(97)
+    for _ in range(40):
+        tuft(im, r(N), r(N), (136, 204, 100, 255), (176, 228, 124, 255))
+    for c in ((250, 244, 226, 255), (248, 208, 96, 255), (240, 160, 190, 255), (250, 244, 226, 255), (178, 160, 236, 255)):
+        x, y = r(N), r(N)
+        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+            put(im, x + dx, y + dy, shade(c, 1 - 0.12 * dy))
+    return im
+
+
+def cliff():
+    """Bare rock as it lies: uneven ledges, lit on top."""
+    im = mottled((112, 108, 108, 255), (132, 128, 126, 255), (150, 146, 142, 255), 19, cells=4, fine=8)
+    r = rng(191)
+    wave = noise(193, 4)
+    for y0 in (3, 11, 18, 26):
+        gap = r(N)
+        for x in range(N):
+            if (x - gap) % N < 6:
+                continue
+            y = y0 + round((wave(x, y0) - 0.5) * 5)
+            put(im, x, y, (92, 88, 92, 255))
+            put(im, x, y + 1, (164, 160, 152, 255))
+    return im
+
+
+def moss():
+    """The same rock with moss grown over most of it."""
+    im = cliff()
+    cover, fine = noise(23, 4), noise(231, 16)
+    tones = ((84, 118, 62, 255), (102, 140, 70, 255), (126, 162, 82, 255))
+    deep = lambda x, y: cover(x % N, y % N) * 0.75 + fine(x % N, y % N) * 0.25
+    for y in range(N):
+        for x in range(N):
+            v = deep(x, y)
+            if v > 0.42:
+                # its edge casts a little shade on the rock below
+                im.putpixel((x, y), tones[0] if v < 0.5 else tones[2] if fine(x, y) > 0.62 else tones[1])
+            elif deep(x, y - 1) > 0.42:
+                im.putpixel((x, y), (84, 82, 84, 255))
+    return im
+
+
+def sand():
+    im = mottled((222, 202, 152, 255), (234, 216, 168, 255), (244, 228, 186, 255), 43, cells=2, fine=16)
+    r = rng(431)
+    for _ in range(10):
+        put(im, r(N), r(N), (204, 180, 130, 255))
+    x, y = r(N), r(N)
+    for dx, dy, c in ((0, 0, (250, 240, 226, 255)), (1, 0, (240, 196, 176, 255)), (0, 1, (222, 176, 158, 255))):
+        put(im, x + dx, y + dy, c)
+    return im
+
+
 TILES = {
+    "meadow": meadow,
+    "cliff": cliff,
+    "moss": moss,
+    "sand": sand,
     "leaves": leaves,
     "grass": grass,
     "dirt": dirt,
@@ -326,7 +389,187 @@ def dust():
     return im
 
 
-SPRITES = {"dust": dust}
+CLEAR = (0, 0, 0, 0)
+GREENS = ((78, 140, 70, 255), (108, 174, 84, 255), (146, 206, 108, 255), (180, 228, 130, 255))
+
+
+def clear(w=N, h=N):
+    return Image.new("RGBA", (w, h), CLEAR)
+
+
+def dot(im, x, y, c):
+    if 0 <= x < im.width and 0 <= y < im.height:
+        im.putpixel((int(x), int(y)), c)
+
+
+def blades(im, seed, count, low, high, lean=5):
+    """Blades of grass up from the bottom edge, each curving over, dark at the
+    foot and light at the tip."""
+    r = rng(seed)
+    for _ in range(count):
+        x0, h = 5 + r(im.width - 10), low + r(high - low + 1)
+        bend = (r(lean * 2 + 1) - lean) * h / high
+        for i in range(h):
+            t = i / h
+            c = GREENS[min(3, int(t * 4))]
+            x = x0 + bend * t * t
+            dot(im, x, im.height - 1 - i, c)
+            if t < 0.6:
+                dot(im, x + 1, im.height - 1 - i, shade(c, 0.88))
+
+
+def tuft_short():
+    im = clear()
+    blades(im, 5, 11, 8, 17)
+    return im
+
+
+def tuft_long():
+    im = clear()
+    blades(im, 9, 13, 14, 27, lean=8)
+    return im
+
+
+def flowers(petal, heart, seed, tall):
+    """Three or four stems in bloom among a little grass."""
+    im = clear()
+    blades(im, seed, 5, 6, 12)
+    r = rng(seed + 1)
+    for k in range(3):
+        x, h = 6 + k * 9 + r(4), tall - r(7)
+        for i in range(h):
+            dot(im, x, N - 1 - i, GREENS[0 if i < h // 2 else 1])
+        dot(im, x + 1, N - 1 - h // 2, GREENS[2])
+        dot(im, x - 1, N - 2 - h // 3, GREENS[2])
+        y = N - 1 - h
+        for dx in range(-3, 4):
+            for dy in range(-3, 4):
+                d = abs(dx) + abs(dy)
+                if d <= 3 and max(abs(dx), abs(dy)) < 3:
+                    dot(im, x + dx, y + dy, heart if d < 1 or (d == 1 and dy >= 0) else shade(petal, 1.0 if dy < 1 else 0.86))
+    return im
+
+
+def fern():
+    im = clear()
+    for side, far in ((-1, 14), (1, 14), (-1, 8), (1, 7), (1, 1)):
+        for i in range(24):
+            t = i / 23
+            x = N / 2 + side * far * t
+            y = N - 1 - (26 - far * 0.5) * math.sin(t * 2.0) / math.sin(math.pi / 2)
+            c = (88, 142, 76, 255) if i % 2 else (112, 168, 88, 255)
+            for j in range(-int(4 * (1 - t)) - 1, int(4 * (1 - t)) + 2):
+                if i % 2 == 0 or j == 0:
+                    dot(im, x, y + j, shade(c, 1.12 if j < 0 else 0.9))
+    return im
+
+
+def reeds():
+    im = clear()
+    r = rng(77)
+    for k in range(6):
+        x, h, lean = 4 + k * 4 + r(3), 18 + r(12), r(5) - 2
+        for i in range(h):
+            t = i / h
+            dot(im, x + lean * t * t, N - 1 - i, mix((86, 122, 62, 255), (160, 188, 98, 255), t))
+        if k % 2 == 0:
+            for i in range(6):
+                for dx in (0, 1):
+                    dot(im, x + lean + dx, N - h - 1 + i, (128, 84, 52, 255) if dx else (152, 102, 62, 255))
+    return im
+
+
+def lily():
+    """A lily pad seen from above, notched, with a flower on it."""
+    im = clear()
+    for y in range(N):
+        for x in range(N):
+            dx, dy = x - 15.5, y - 15.5
+            d, a = math.hypot(dx, dy), math.atan2(dy, dx)
+            if d < 13.5 and not (abs(a - 0.6) < 0.28 and d > 2):
+                c = (74, 138, 76, 255) if d > 12 else (92, 162, 88, 255)
+                if d < 12 and int((a + math.pi) * 8 / math.tau * 2) % 4 == 0 and int(d) % 3:
+                    c = (112, 180, 100, 255)
+                im.putpixel((x, y), c)
+            f = math.hypot(x - 10, y - 11)
+            if f < 4.6 and (int((math.atan2(y - 11, x - 10) + math.pi) * 5 / math.pi) % 2 or f < 3):
+                im.putpixel((x, y), (250, 224, 120, 255) if f < 1.5 else (250, 206, 222, 255))
+    return im
+
+
+def bank():
+    """The side of a step in the turf: roots and earth, with the grass on top
+    hanging raggedly over it. Wraps across."""
+    im = mottled((138, 106, 68, 255), (156, 122, 80, 255), (174, 140, 94, 255), 29)
+    r = rng(291)
+    hang = noise(293, 16)
+    for x in range(N):
+        deep = 11 + int(hang(x, 3) * 12)
+        for y in range(deep):
+            c = GREENS[1] if y < deep - 5 else GREENS[0]
+            im.putpixel((x, y), shade(c, 0.94 + 0.03 * r(4)))
+        if deep < N:
+            im.putpixel((x, deep), (112, 88, 56, 255))
+    for x in range(N):
+        # and a little growing up from the foot
+        for i in range(2 + r(5)):
+            im.putpixel((x, N - 1 - i), GREENS[0 if i < 3 else 1])
+    return im
+
+
+def fringe():
+    """Where turf ends on a path or a shore: blades reaching out over it, from
+    solid grass at the top edge to nothing. Wraps across."""
+    im = clear()
+    r = rng(331)
+    reach = noise(333, 16)
+    for x in range(N):
+        far = 7 + int(reach(x, 3) * 15) + r(6)
+        for y in range(min(far, N)):
+            t = y / far
+            im.putpixel((x, y), GREENS[2 if t > 0.75 else 1 if (x + r(3)) % 3 else 0])
+    return im
+
+
+def falls():
+    """Water going over an edge, streaked top to bottom. Wraps both ways."""
+    im = Image.new("RGBA", (N, N))
+    streak, fine = noise(61, 16, 2), noise(63, 32, 4)
+    for y in range(N):
+        for x in range(N):
+            v = streak(x, y) * 0.6 + fine(x, y) * 0.4
+            im.putpixel((x, y), (104, 158, 210, 255) if v < 0.4 else (138, 188, 228, 255) if v < 0.6 else (216, 238, 250, 255))
+    return im
+
+
+def spray():
+    """The foot of a fall, come apart into drops."""
+    im = falls()
+    r, fine = rng(67), noise(69, 16)
+    for y in range(N):
+        for x in range(N):
+            if fine(x, y) * 0.8 + r(100) / 500 < y / N:
+                im.putpixel((x, y), CLEAR)
+    return im
+
+
+SPRITES = {
+    "dust": dust,
+    # what lawn.lua dresses the land with
+    "tuft_short": tuft_short,
+    "tuft_long": tuft_long,
+    "daisy": lambda: flowers((252, 248, 236, 255), (248, 204, 84, 255), 101, 20),
+    "tulip": lambda: flowers((244, 150, 176, 255), (232, 104, 140, 255), 111, 22),
+    "bluebell": lambda: flowers((150, 150, 240, 255), (232, 226, 255, 255), 121, 24),
+    "buttercup": lambda: flowers((250, 212, 84, 255), (232, 160, 60, 255), 131, 17),
+    "fern": fern,
+    "reeds": reeds,
+    "lily": lily,
+    "bank": bank,
+    "fringe": fringe,
+    "falls": falls,
+    "spray": spray,
+}
 
 
 def build(assets=ASSETS):

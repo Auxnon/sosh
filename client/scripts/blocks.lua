@@ -47,7 +47,23 @@ BLOCK_NAMES = {
 	"moonshroom",
 	"sail",
 	"rock",
+	-- more trees, and the islands' own ground
+	"cherry",
+	"maple",
+	"toadstool",
+	"cliff",
+	"moss",
+	"sand",
+	"meadow",
 }
+-- ground that meshes smoothly (world_ground)
+SMOOTH = {}
+SMOOTH[1] = true
+SMOOTH[2] = true
+SMOOTH[5] = true
+for id = 32, 35 do
+	SMOOTH[id] = true
+end
 WATER = 6
 POT = 7
 FURNITURE = 8
@@ -72,6 +88,7 @@ function Blocks.init()
 	Blocks.edits = {}
 	Blocks.wanted = {}
 	Woods.reset()
+	Lawn.reset()
 	Blocks.pending = false
 end
 
@@ -165,6 +182,9 @@ function Blocks.set(x, y, z, id)
 	end
 	if was ~= id and (Woods.owns(id) or Woods.owns(was)) then
 		Woods.touch(x, y, z, id, was)
+	end
+	if was ~= id then
+		Lawn.touch(x, y, z, id, was)
 	end
 	-- only clear a tile that's there: clearing one in an empty chunk makes
 	-- the engine build that chunk for nothing
