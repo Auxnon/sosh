@@ -48,7 +48,16 @@ defmodule Sosh.World do
     "ink_cap" => 25,
     "moonshroom" => 26,
     "sail" => 27,
-    "rock" => 28
+    "rock" => 28,
+    # more trees: cherry, maple, and a toadstool as tall
+    "cherry" => 29,
+    "maple" => 30,
+    "toadstool" => 31,
+    # the islands' own rock, bare and mossy; beaches; long grass
+    "cliff" => 32,
+    "moss" => 33,
+    "sand" => 34,
+    "meadow" => 35
   }
 
   def block_ids, do: @blocks

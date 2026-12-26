@@ -13,7 +13,10 @@ defmodule Sosh.Universe do
   """
   use Rustler, otp_app: :sosh, crate: "universe"
 
-  def bigbang(_gx, _gy, _seed, _stage_ms), do: err()
+  def bigbang(_gx, _gy, _seed, _stage_ms, _land), do: err()
+
+  @doc "Is it just as it was made? Ask after loading its chunks and state."
+  def untouched(_u), do: err()
   def chunk_keys, do: err()
 
   # The wilderness (`wild.rs`, `sim/wilds.rs`): see `Sosh.Wilderness`.

@@ -642,6 +642,35 @@ fn ships_dock_flush_with_the_shore() {
 }
 
 #[test]
+fn grown_universes_are_ready_to_live_in() {
+    for (gx, gy) in [(0, 0), (1, 0), (2, -5), (3, 1), (4, 0)] {
+        for seed in [3, 7, 11] {
+            let mut s = Sim::grown(gx, gy, seed, 1000);
+            assert!(s.untouched());
+            let ((x, y, z), _) = s.spawn("p", None);
+            assert!(s.terrain.walkable(x, y, z), "{gx},{gy} {seed}: spawns");
+            for h in &s.helpers {
+                assert!(s.terrain.walkable(h.x, h.y, h.z), "{gx},{gy} {seed}: helper stands");
+            }
+            // the ship's by the home shore, and that shore can be stood on
+            let p = s.ships[0].pose;
+            let flush = (-4..=4).any(|x| {
+                let (wx, wy, wz) = p.to_world((x as f64, 3.0, 0.0));
+                s.terrain.walkable(wx, wy, wz) && s.terrain.ground(wx, wy, wz) == Some(wz)
+            });
+            assert!(flush, "{gx},{gy} {seed}: docked at {p:?}");
+            s.spawn_cows(3);
+            assert_eq!(s.cows.len(), 3);
+            // whoever's been here shows
+            let i = s.islands[0].clone();
+            let soil = |k: i32| s.plant((i.x + 1 + k % 4, i.y + 1 + k / 4, i.top + 1)).is_ok();
+            assert!((0..16).any(soil), "{gx},{gy} {seed}: nowhere to plant");
+            assert!(!s.untouched());
+        }
+    }
+}
+
+#[test]
 fn a_pilot_who_vanishes_leaves_the_helm() {
     let mut s = Sim::new(0, 0, 7, 1000);
     s.tick(0, &[]);

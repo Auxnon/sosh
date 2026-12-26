@@ -13,6 +13,7 @@ use rustler::{
 };
 
 mod furniture;
+mod isles;
 mod items;
 mod map;
 mod recipes;
@@ -433,8 +434,16 @@ fn event_term<'a>(env: Env<'a>, sim: &Sim, e: Event) -> Option<Term<'a>> {
 /// Universe (gx, gy) as generated from `seed`; crops advance a stage every
 /// `stage_ms` of world time.
 #[rustler::nif]
-fn bigbang(gx: i32, gy: i32, seed: u64, stage_ms: i64) -> Uni {
-    ResourceArc::new(SimLock(Mutex::new(Sim::new(gx, gy, seed, stage_ms))))
+fn bigbang(gx: i32, gy: i32, seed: u64, stage_ms: i64, land: i64) -> Uni {
+    let make = if land >= 2 { Sim::grown } else { Sim::new };
+    ResourceArc::new(SimLock(Mutex::new(make(gx, gy, seed, stage_ms))))
+}
+
+/// Is a universe just as it was made: nothing put there, dug or left?
+/// (Ask after loading its chunks and state.)
+#[rustler::nif]
+fn untouched(u: Uni) -> NifResult<bool> {
+    Ok(lock(&u)?.untouched())
 }
 
 /// A wilderness grown from `seed` (`wild.rs`, `sim/wilds.rs`).

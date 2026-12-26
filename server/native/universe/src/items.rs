@@ -72,6 +72,7 @@ pub const ITEMS: &[ItemInfo] = &[
     block("helm", terrain::HELM),
     block("sail", terrain::SAIL),
     block("rock", terrain::ROCK),
+    block("sand", terrain::SAND),
     // the wilderness's mushrooms, set down anywhere there's ground
     block("chanterelle", terrain::MUSHROOMS[0]),
     block("porcini", terrain::MUSHROOMS[1]),
@@ -317,6 +318,11 @@ pub fn sign_id(name: &str) -> Option<u64> {
 pub fn for_block(id: u8) -> Option<&'static str> {
     if matches!(id, terrain::LOG_X | terrain::LOG_Y) {
         return Some("wood");
+    }
+    match id {
+        terrain::CLIFF | terrain::MOSS => return Some("stone"),
+        terrain::MEADOW => return Some("grass"),
+        _ => {}
     }
     ITEMS.iter().find(|i| i.block == Some(id)).map(|i| i.name)
 }

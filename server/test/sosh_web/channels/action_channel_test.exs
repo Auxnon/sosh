@@ -158,12 +158,12 @@ defmodule SoshWeb.ActionChannelTest do
   end
 
   test "get_chunks returns the plaza, run-length encoded", %{actions: actions} do
-    ref = push(actions, "get_chunks", %{"keys" => [[0, 0, -1], [0, 0, 0], ["bad"], [9, 9, 9]]})
+    ref = push(actions, "get_chunks", %{"keys" => [[0, 0, -1], [0, 0, 1], ["bad"], [9, 9, 9]]})
     assert_reply(ref, :ok, %{chunks: [floor, sky]})
 
     assert floor.key == [0, 0, -1]
     assert Enum.sum(Enum.take_every(tl(floor.rle), 2)) == 4096
-    # the chunk above the floor is all air
+    # above the treetops it's all air
     assert sky.rle == [0, 4096]
   end
 

@@ -592,9 +592,10 @@ defmodule Sosh.Sim do
     uni =
       if wild,
         do: Universe.wilderness(rec.seed, state.stage_ms),
-        else: Universe.bigbang(gx, gy, rec.seed, state.stage_ms)
+        else: Universe.bigbang(gx, gy, rec.seed, state.stage_ms, rec.land)
 
-    Enum.each(World.load(u), fn {key, bin} -> Universe.load_chunk(uni, key, bin) end)
+    chunks = World.load(u)
+    Enum.each(chunks, fn {key, bin} -> Universe.load_chunk(uni, key, bin) end)
 
     cond do
       rec.state ->
@@ -614,6 +615,16 @@ defmodule Sosh.Sim do
         :ok
     end
 
+    # land nobody has touched is grown again the newer way
+    if not wild and rec.land < Universes.land() and chunks == [] and Universe.untouched(uni) do
+      Universes.regrown(u)
+      build(state)
+    else
+      settle(state, rec, uni, wild)
+    end
+  end
+
+  defp settle(%{u: u} = state, rec, uni, wild) do
     # a new universe's clock starts now; a saved one sleeps until visited
     if rec.state == nil, do: Universe.wake(uni, now_ms())
 

@@ -764,7 +764,7 @@ mod tests {
         println!("{n:?}");
         let trees: f64 = CROWNS.iter().map(|c| many(*c)).sum();
         assert!(trees > 14.0, "{trees} trees a chunk");
-        for b in MUSHROOMS.into_iter().chain(CROWNS).chain([LOG_X, LOG_Y, ROCK, WATER, LEAVES]) {
+        for b in MUSHROOMS.into_iter().chain(CROWNS.into_iter().take(3)).chain([LOG_X, LOG_Y, ROCK, WATER, LEAVES]) {
             assert!(many(b) > 0.1, "{b}: {}", many(b));
         }
     }

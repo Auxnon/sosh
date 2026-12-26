@@ -12,6 +12,7 @@ defmodule Sosh.Universes do
   Far east of anywhere (`wild?/1`) are the wildernesses: universes of kind
   `"wild"`, apart from the grid, that come and go (`Sosh.Wilderness`).
   """
+  import Ecto.Query, only: [from: 2]
   require Logger
 
   alias Sosh.{Repo, Sim, UniverseRecord}
@@ -62,6 +63,41 @@ defmodule Sosh.Universes do
   end
 
   def neighbours(u), do: for({side, _} <- @sides, do: {side, beside(u, side)})
+
+  @land 2
+  @doc """
+  How new universes' land is grown: 1 is round grassy islands
+  (`terrain.rs`), 2 terraces, streams and woods (`isles.rs`). One people
+  have built in stays as it was, as only the chunks they changed are saved
+  and the rest is grown again each time.
+  """
+  def land, do: @land
+
+  @doc """
+  Note that `u` starts over on the newest land: its saved state and map go.
+  For a universe nobody has touched (`Sosh.Sim` sees to those as it starts).
+  """
+  def regrown({gx, gy}) do
+    Repo.update_all(
+      from(r in UniverseRecord, where: r.gx == ^gx and r.gy == ^gy),
+      set: [land: @land, state: nil, map: nil, map_at: nil]
+    )
+
+    :ok
+  end
+
+  @doc """
+  Grow `u` again on the newest land, by hand, from a console. Everything in
+  it goes for good: what's built, planted, stored in chests and flown there.
+  People and their bags are untouched. Back up first.
+  """
+  def regrow!({gx, gy} = u) do
+    if wild?(u), do: raise(ArgumentError, "a wilderness isn't regrown")
+    Sim.stop(u)
+    Repo.delete_all(from(c in Sosh.Chunk, where: c.gx == ^gx and c.gy == ^gy))
+    regrown(u)
+    Sim.ensure(u)
+  end
 
   @doc "Which sides of `u` have a neighbour: `[east, west, north, south]`."
   def open(u), do: for({_, n} <- neighbours(u), do: not wild?(u) and exists?(n))

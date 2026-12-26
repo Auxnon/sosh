@@ -57,7 +57,7 @@ use crate::items::{self, Slot};
 use crate::recipes::{self, Made};
 use crate::ships::{self, Helm, Pocket, Pose, Ship, Side};
 use crate::terrain::{
-    self, cell, Island, Pos, Rng, Terrain, AIR, DIRT, FURNITURE, GRASS, LEAVES, MUSHROOMS,
+    self, cell, Island, Pos, Rng, Terrain, AIR, DIRT, FURNITURE, GRASS, LEAVES, MEADOW, MUSHROOMS,
     POT, SCAFFOLD, STONE, WATER,
 };
 
@@ -448,8 +448,31 @@ impl Sim {
     /// the home island and an airship docked beside it.
     pub fn new(gx: i32, gy: i32, seed: u64, stage_ms: i64) -> Self {
         let islands = terrain::islands(gx, gy, seed);
+        let terrain = Terrain::generate(&islands);
+        Sim::settled(islands, terrain, seed, stage_ms)
+    }
+
+    /// Universe (gx, gy) with the land laid out by `isles`: what new ones
+    /// get. `new` is for those people have already built on.
+    pub fn grown(gx: i32, gy: i32, seed: u64, stage_ms: i64) -> Self {
+        let (islands, terrain) = Terrain::isles(gx, gy, seed);
+        Sim::settled(islands, terrain, seed, stage_ms)
+    }
+
+    /// Nothing's been put here, planted or left, and its one ship is as it
+    /// was built. (Whether blocks were dug, the caller knows: those chunks
+    /// are saved.)
+    pub fn untouched(&self) -> bool {
+        self.furniture.is_empty()
+            && self.sites.is_empty()
+            && self.crops.is_empty()
+            && self.ships.len() <= 1
+            && self.ships.iter().all(|s| s.pocket.is_none() && s.blocks == ships::standard_blocks())
+    }
+
+    fn settled(islands: Vec<Island>, terrain: Terrain, seed: u64, stage_ms: i64) -> Self {
         let mut s = Sim::empty(stage_ms, seed ^ 0x5eed);
-        s.terrain = Terrain::generate(&islands);
+        s.terrain = terrain;
         s.islands = islands;
         if let Some(home) = s.islands.first().cloned() {
             let feet = home.top as f64 + 1.0;
@@ -506,6 +529,16 @@ impl Sim {
             .collect();
         let others: Vec<&Ship> = self.ships.iter().chain(berths.iter()).collect();
         let quarter = std::f64::consts::FRAC_PI_2;
+        // land right beside the deck, level with it, somewhere along its side
+        let flush = |p: &Pose| {
+            (-4..=4).any(|x| {
+                let (wx, wy, wz) = p.to_world((x as f64, 3.0, -0.5));
+                let (x, y, z) = (cell(wx), cell(wy), wz.floor() as i32);
+                self.terrain.walkable(x as f64, y as f64, (z + 1) as f64)
+                    && self.terrain.ground(x as f64, y as f64, (z + 1) as f64) == Some((z + 1) as f64)
+            })
+        };
+        let mut spare = None;
         for step in 0..16 {
             // east first, then around
             let a = step as f64 * std::f64::consts::TAU / 16.0;
@@ -528,12 +561,16 @@ impl Sim {
                     if probe.collides(&pose, &self.terrain, &others) {
                         break;
                     }
-                    return Some(pose);
+                    if flush(&pose) {
+                        return Some(pose);
+                    }
+                    spare = spare.or(Some(pose));
+                    break;
                 }
                 d += 0.4;
             }
         }
-        None
+        spare
     }
 
     /// A free berth by the home island.
@@ -920,7 +957,7 @@ impl Sim {
         }
         let below = (p.0, p.1, p.2 - 1);
         match self.terrain.get(below.0, below.1, below.2) {
-            Some(GRASS) => self.set_block(0, below, DIRT),
+            Some(GRASS | MEADOW) => self.set_block(0, below, DIRT),
             Some(DIRT) => {}
             _ => return Err("needs_soil"),
         }
@@ -996,7 +1033,7 @@ impl Sim {
                 }
                 items::add(bag, item, 1);
                 self.set_block(on, p, AIR);
-                if id == STONE {
+                if matches!(id, STONE | terrain::CLIFF | terrain::MOSS) {
                     self.find_marbles(user, bag);
                 }
                 // whatever grew on it goes too

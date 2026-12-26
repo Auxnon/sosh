@@ -11,6 +11,8 @@ defmodule Sosh.UniverseRecord do
     field :gy, :integer, primary_key: true
     field :kind, :string, default: "sea"
     field :seed, :integer
+    # which way its land is grown from the seed (`Sosh.Universes.land/0`)
+    field :land, :integer, default: 2
     # Sosh.Universe.save/2's JSON: crops, furniture, ships, the world tick
     field :state, :binary
     # its map, a PNG (Sosh.Maps), and when it was drawn

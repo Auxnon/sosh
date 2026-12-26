@@ -15,7 +15,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::wild;
+use crate::{isles, wild};
 
 pub const CHUNK: i32 = 16;
 pub const CHUNK_VOLUME: usize = (CHUNK * CHUNK * CHUNK) as usize;
@@ -48,8 +48,8 @@ pub const LEAVES: u8 = 15;
 /// A tree's trunk. Its topmost block is one of `CROWNS` instead, which says
 /// what grows there: the crown itself takes no cells, clients draw it.
 pub const TRUNK: u8 = 16;
-/// Oak, pine, birch.
-pub const CROWNS: [u8; 3] = [17, 18, 19];
+/// Oak, pine, birch, cherry, maple, and a toadstool as tall as they are.
+pub const CROWNS: [u8; 6] = [17, 18, 19, 29, 30, 31];
 /// A fallen log, lying along x or along y.
 pub const LOG_X: u8 = 20;
 pub const LOG_Y: u8 = 21;
@@ -61,6 +61,13 @@ pub const MUSHROOMS: [u8; 5] = [22, 23, 24, 25, 26];
 pub const SAIL: u8 = 27;
 /// A lone rock, to sit on.
 pub const ROCK: u8 = 28;
+// what the land itself is made of besides (`isles`)
+/// Bare rock as it lies, and with moss on it: both dig to stone.
+pub const CLIFF: u8 = 32;
+pub const MOSS: u8 = 33;
+pub const SAND: u8 = 34;
+/// Long grass with flowers in it: digs to grass.
+pub const MEADOW: u8 = 35;
 
 /// Any of a standing tree.
 pub fn is_tree(id: u8) -> bool {
@@ -161,6 +168,17 @@ impl Terrain {
             t.chunks.insert(key, gen_chunk(islands, key));
         }
         t
+    }
+
+    /// Universe (gx, gy) as `isles` lays it out, and its islands.
+    pub fn isles(gx: i32, gy: i32, seed: u64) -> (Vec<Island>, Self) {
+        let (islands, blocks) = isles::islands(gx, gy, seed);
+        let mut t = Terrain::generate(&[]);
+        for ((x, y, z), b) in blocks {
+            t.set(x, y, z, b);
+        }
+        t.take_dirty();
+        (islands, t)
     }
 
     /// Replace a chunk with a saved one. False if it isn't one of ours.
