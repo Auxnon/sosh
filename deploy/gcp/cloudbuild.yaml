@@ -1,0 +1,10 @@
+# The server image, built by Cloud Build (deploy/gcp/build.sh submits it).
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, -f, Containerfile, --label, "org.opencontainers.image.version=0.0.0-$_SHA", -t, "$_IMAGE:$_SHA", -t, "$_IMAGE:latest", .]
+images: ["$_IMAGE:$_SHA", "$_IMAGE:latest"]
+timeout: 5400s
+options:
+  machineType: E2_HIGHCPU_8
+  diskSizeGb: 100
+  logging: CLOUD_LOGGING_ONLY

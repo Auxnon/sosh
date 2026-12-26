@@ -35,9 +35,11 @@ permissions:
 env:
   NAME: sosh
   # The engine the client is known to work with; keep in step with the
-  # Containerfile's P64_REF. (It takes silt-lua from silt-lua's GitHub main.)
+  # Containerfile's P64_REF and SILT_REF (the engine asks for silt-lua's main,
+  # which moves on without it; each job pins it after checking the engine out).
   P64_REPO: Auxnon/Petrichor64
   P64_REF: 18cf4938b42c6b836df6ca3a3f56f2699e73f38a
+  SILT_REF: 20cfec2edbb2b62f0f7801594e964625c7cae207
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -61,6 +63,11 @@ jobs:
           repository: ${{ env.P64_REPO }}
           ref: ${{ env.P64_REF }}
           path: p64
+      - name: pin silt-lua
+        shell: bash
+        run: |
+          perl -pi -e 's/branch="main"/rev="$ENV{SILT_REF}"/ if /^silt-lua/' p64/Cargo.toml
+          grep "^silt-lua.*$SILT_REF" p64/Cargo.toml
       - name: engine build deps
         run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - uses: dtolnay/rust-toolchain@stable
@@ -245,6 +252,11 @@ jobs:
           repository: ${{ env.P64_REPO }}
           ref: ${{ env.P64_REF }}
           path: p64
+      - name: pin silt-lua
+        shell: bash
+        run: |
+          perl -pi -e 's/branch="main"/rev="$ENV{SILT_REF}"/ if /^silt-lua/' p64/Cargo.toml
+          grep "^silt-lua.*$SILT_REF" p64/Cargo.toml
       - uses: actions/download-artifact@v4
         with:
           name: game
@@ -300,6 +312,11 @@ jobs:
           repository: ${{ env.P64_REPO }}
           ref: ${{ env.P64_REF }}
           path: p64
+      - name: pin silt-lua
+        shell: bash
+        run: |
+          perl -pi -e 's/branch="main"/rev="$ENV{SILT_REF}"/ if /^silt-lua/' p64/Cargo.toml
+          grep "^silt-lua.*$SILT_REF" p64/Cargo.toml
       - uses: actions/download-artifact@v4
         with:
           name: game
@@ -339,6 +356,11 @@ jobs:
           repository: ${{ env.P64_REPO }}
           ref: ${{ env.P64_REF }}
           path: p64
+      - name: pin silt-lua
+        shell: bash
+        run: |
+          perl -pi -e 's/branch="main"/rev="$ENV{SILT_REF}"/ if /^silt-lua/' p64/Cargo.toml
+          grep "^silt-lua.*$SILT_REF" p64/Cargo.toml
       - uses: actions/download-artifact@v4
         with:
           name: game

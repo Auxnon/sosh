@@ -4,12 +4,14 @@
 #
 # Three stages: the Petrichor64 web engine and the packed game (Rust, wasm),
 # the Elixir release (with the Rust NIF), and a slim runtime. The engine is
-# fetched from GitHub at P64_REF, the commit the client is known to work with
-# (it takes its Lua, silt-lua, from silt-lua's GitHub main). Keep it in step
-# with .github/workflows/release.yml.
+# fetched from GitHub at P64_REF, the commit the client is known to work with,
+# and its Lua, silt-lua, at SILT_REF (the engine asks for silt-lua's main,
+# which moves on without it). Keep both in step with
+# .github/workflows/release.yml and desktop/Cargo.lock.
 
 ARG P64_REPO=https://github.com/Auxnon/Petrichor64.git
 ARG P64_REF=18cf4938b42c6b836df6ca3a3f56f2699e73f38a
+ARG SILT_REF=20cfec2edbb2b62f0f7801594e964625c7cae207
 
 # --- 1. web engine + game.game.png ------------------------------------------
 # trixie: trunk's prebuilt arm64 wasm-bindgen needs glibc 2.38+ (bookworm has 2.36)
@@ -22,9 +24,11 @@ RUN rustup target add wasm32-unknown-unknown \
 # (declared after the tools, so a new engine commit doesn't rebuild them)
 ARG P64_REPO
 ARG P64_REF
+ARG SILT_REF
 WORKDIR /p64
 RUN git init -q . && git remote add origin "$P64_REPO" \
- && git fetch -q --depth 1 origin "$P64_REF" && git checkout -q FETCH_HEAD
+ && git fetch -q --depth 1 origin "$P64_REF" && git checkout -q FETCH_HEAD \
+ && sed -i "/^silt-lua/s/branch=\"main\"/rev=\"$SILT_REF\"/" Cargo.toml && grep -q "^silt-lua.*$SILT_REF" Cargo.toml
 # the browser build: the synth worklet, then the engine
 RUN wasm-pack build synth --release --target web --out-dir ../web/synth \
       -- --no-default-features --features worklet \

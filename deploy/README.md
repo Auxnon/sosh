@@ -137,6 +137,8 @@ sudo sosh-deploy rollback
 
 ## Without NixOS
 
+On Google Cloud: `deploy/gcp/README.md` (a Debian VM, Caddy, backups).
+
 Anything that runs containers does: the image needs `SECRET_KEY_BASE` and
 either `DATABASE_URL` (`ecto://USER:PASS@HOST/DB`) or `DB_HOST`,
 `DB_PASSWORD` (and `DB_USER`, `DB_NAME`, default `sosh`). `PHX_HOST`
@@ -173,10 +175,9 @@ pre-release tag (`v0.3.0-rc1`) gets its own image tag but not `latest`, so
 `sosh-deploy release` and servers following `latest` stay put. Then on the
 server: `sudo sosh-deploy release`.
 
-The Petrichor64 engine they're built on is pinned by commit (`P64_REF` in
-`release.yml` and the `Containerfile`; bump both together). The engine takes
-its Lua, silt-lua, from silt-lua's GitHub `main`, resolved at build time:
-a change pushed to silt's main reaches the next build.
+The Petrichor64 engine they're built on is pinned by commit, and so is its
+Lua, silt-lua (`P64_REF` and `SILT_REF` in `release.yml` and the
+`Containerfile`; bump them together, and `desktop/Cargo.toml` and its lock).
 
 For Android updates to install over each other, every release has to be
 signed by the same key. Make one once and keep it safe:
