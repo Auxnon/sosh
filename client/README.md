@@ -524,11 +524,18 @@ frames.
   which only learns texture names, so `tile("pot", …)` draws a cube with
   the pot's texture there. Model blocks are entities in their cell
   (`Blocks.is_model`).
-- **Smooth ground:** grass and dirt are a `tileset` with the smooth look
-  (`world_ground`), so the engine meshes them with marching cubes. It's only
-  the look: the edge of a step slopes over half a block either side, while
-  walking, rays and the server still use whole blocks. `tileset()` is on
-  petrichor64's `feat/tilesets`; without it the ground stays cubes.
+- **Smooth ground:** the land's own blocks (grass, dirt, paths, cliff, moss,
+  sand, meadow: `SMOOTH` in `blocks.lua`) are a `tileset` with the smooth look
+  (`world.lua`), so steps and edges turn into slopes. Only the look changes:
+  walking, rays and the server still use whole blocks. Without `tileset()` in
+  the engine the ground stays cubes.
+- **The lawn** (`scripts/lawn.lua`): low curved steps and ridges in the turf,
+  tufts, ferns, flowers, grass fraying over paths and shores, reeds, lily pads
+  and waterfalls. None of it is blocks: it's worked out from the blocks and
+  noise by place, so it's the same for everyone and dresses old islands and the
+  wilderness too. One `mod()` mesh per 16x16 column, made again shortly after
+  its blocks change, one a frame (about 5 ms each on a desktop).
+  `Lawn.lift(x, y, z)` is how far feet are drawn up on it.
 - **Load order:** script load order isn't guaranteed, so top level only
   defines things and everything runs from `main()`.
 - **JSON nulls vanish:** the decoder drops nulls from arrays and closes the

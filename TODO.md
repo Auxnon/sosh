@@ -56,7 +56,20 @@ the place to do it is in brackets.
       brought or, rocks, made from stone.
 - [ ] Others don't see you swing yet, nor the weapon in your hand.
 
+## The new land
+
+- [ ] Universes people have built in keep their old land (it still gets the
+      new turf, flowers and fringes). `Sosh.Universes.regrow!({gx, gy})` gives
+      one the new land but wipes everything built there. Any you'd want done?
+- [ ] The turf's low steps are only drawn: feet, cows and the like ride up on
+      them, but they don't block or slow anyone. Right?
+- [ ] Themes: meadow, oak grove, cherry blossom, autumn maples, mossy crags,
+      giant toadstools. Others? (`Theme` in isles.rs)
+
 ## To check on a device
+
+- [ ] The new land and lawn on the web and on a phone: how smoothly it runs,
+      above all just after arriving. Only seen in the desktop app.
 
 - [ ] The wilderness on the web and on a phone: mist and sky change going in
       and out, tapping the drop beside an island's edge offers the jump. It's
