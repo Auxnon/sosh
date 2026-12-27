@@ -104,6 +104,21 @@ class Api(private val base: String, var token: String? = null, private val onUpd
             "too_big" to "That's over 8 MB.",
         )
 
+        /**
+         * An address as typed, made whole: `https://` unless it says
+         * otherwise or is this device or a bare IP address. Null if it isn't one.
+         */
+        fun address(typed: String): String? {
+            val t = typed.trim().trimEnd('/')
+            val host = t.substringAfter("://").lowercase()
+            val name = host.substringBefore(':')
+            val near = name == "localhost" || Regex("\\d+(\\.\\d+){3}").matches(name)
+            val scheme = if ("://" in t) t.substringBefore("://").lowercase() else if (near) "http" else "https"
+            if (scheme != "http" && scheme != "https") return null
+            if (!Regex("[a-z0-9.-]+(:\\d{1,5})?").matches(host)) return null
+            return "$scheme://$host"
+        }
+
         /** A sentence for a reason (and the first field error, if invalid). */
         fun describe(reason: String, body: JSONObject? = null): String {
             if (reason == "invalid" && body != null) {

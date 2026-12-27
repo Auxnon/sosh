@@ -19,7 +19,9 @@ so only a JRE is needed to start it. The Android SDK is read from
 
 Release builds start pointed at `https://sosh.makeavoy.com`. Debug builds
 start at `http://10.0.2.2:4000`, which is the computer running the emulator. On a phone, tap the server address under the sign-in
-form and give it the computer's LAN address (`http://192.168.x.y:4000`);
+card, or **Switch** in the drawer when signed in, and give it the computer's
+LAN address (`http://192.168.x.y:4000`). The same screen lists sosh, the test
+server and any others you've used, and each keeps its own session;
 `just serve` listens on every interface. Debug builds allow plain http;
 release builds only allow https.
 

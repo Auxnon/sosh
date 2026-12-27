@@ -48,7 +48,7 @@ fun UpdateScreen(app: AppState, u: Update) {
             PlasticButton({
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.download)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }, tone = Tone.Orange) { Text("Get the new version", fontWeight = FontWeight.ExtraBold) }
-            TextButton({ app.signOutToServerPicker() }) { Text("Use another server", color = InkLink) }
+            TextButton({ app.picking = true }) { Text("Use another server", color = InkLink) }
         }
     }
 }

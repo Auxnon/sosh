@@ -1,6 +1,5 @@
 package app.sosh.ui
 
-import app.sosh.BuildConfig
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,12 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sosh.AppState
 
-private enum class Mode { Login, Register, Confirm, Forgot, Reset, Handle, Server }
+private enum class Mode { Login, Register, Confirm, Forgot, Reset, Handle }
 
 /**
  * Signing in, by email. A new account is confirmed with the 6-digit code
  * emailed to it; a forgotten password is reset with another. The server's
- * address is behind the chip at the bottom (the emulator's host by default).
+ * address is behind the chip at the bottom (`ServerScreen`).
  */
 @Composable
 fun AuthScreen(app: AppState) {
@@ -61,7 +60,6 @@ fun AuthScreen(app: AppState) {
     var handle by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
-    var server by rememberSaveable { mutableStateOf(app.serverUrl) }
     val context = LocalContext.current
     // back from Google, and new here
     LaunchedEffect(app.googleNew) {
@@ -90,20 +88,9 @@ fun AuthScreen(app: AppState) {
                     Mode.Forgot -> "Forgot your password"
                     Mode.Reset -> "Set a new password"
                     Mode.Handle -> "Pick a handle"
-                    Mode.Server -> "Server"
                 },
                 style = MaterialTheme.typography.titleLarge, color = Ink,
             )
-            if (mode == Mode.Server) {
-                Field("server address", server, { server = it }, KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done))
-                if (BuildConfig.DEBUG) {
-                    Text("The emulator reaches your computer at http://10.0.2.2:4000", color = InkDim, fontSize = 12.sp)
-                }
-                PlasticButton({ app.setServer(server); mode = Mode.Login }, Modifier.fillMaxWidth().height(52.dp), tone = Tone.Green) {
-                    Text("Use it", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                }
-                return@Column
-            }
             if (mode == Mode.Handle) Text("You're new here, ${app.googleNew?.email ?: "you"}.", color = InkDim, fontSize = 13.sp)
             else Field("email", email, { email = it.trim() }, KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
             if (mode == Mode.Register || mode == Mode.Handle) {
@@ -134,7 +121,6 @@ fun AuthScreen(app: AppState) {
                         Mode.Forgot -> app.forgot(email) { mode = Mode.Reset }
                         Mode.Reset -> app.reset(email, code, password)
                         Mode.Handle -> app.googleHandle(handle)
-                        Mode.Server -> {}
                     }
                 },
                 Modifier.fillMaxWidth().height(52.dp).padding(top = 4.dp), tone = Tone.Green,
@@ -147,7 +133,6 @@ fun AuthScreen(app: AppState) {
                         Mode.Forgot -> "Email me a code"
                         Mode.Reset -> "Set password"
                         Mode.Handle -> "Start playing"
-                        Mode.Server -> ""
                     },
                     fontWeight = FontWeight.ExtraBold, fontSize = 16.sp,
                 )
@@ -174,8 +159,8 @@ fun AuthScreen(app: AppState) {
             }
         }
         Spacer(Modifier.height(18.dp))
-        PlasticButton({ mode = Mode.Server }) {
-            Label("server · ${app.serverUrl.substringAfter("://")}")
+        PlasticButton({ app.picking = true }) {
+            Label("server · ${app.serverUrl.substringAfter("://")} · change")
         }
     }
 }

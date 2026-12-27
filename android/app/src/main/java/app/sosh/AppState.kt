@@ -26,8 +26,12 @@ import app.sosh.net.Api
 import app.sosh.net.ApiError
 import app.sosh.net.PhoenixSocket
 import app.sosh.ui.Look
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -47,6 +51,9 @@ sealed class Place {
  */
 enum class Pane { Chat, Both, World }
 
+/** The servers the picker always has, and what it calls them. */
+val SERVERS = listOf("sosh" to "https://sosh.makeavoy.com", "sosh test" to "https://sosh-test.makeavoy.com")
+
 /** A newer app the server needs: at least `min`, from `download` (a web page). */
 data class Update(val min: String, val download: String)
 
@@ -56,7 +63,11 @@ data class Update(val min: String, val download: String)
  * `user:<id>` for our own changes, and one chat channel at a time
  * (`server:<id>` or `dm:<id>`) for the pane that's open.
  */
-class AppState(context: Context, private val scope: CoroutineScope) {
+class AppState(context: Context, private val app: CoroutineScope) {
+    /** Work for the server we're on: dropped when we go to another. */
+    private var scope = visit()
+    private fun visit() = CoroutineScope(app.coroutineContext + SupervisorJob(app.coroutineContext[Job]))
+
     private val store = SessionStore(context)
     private val resolver = context.applicationContext.contentResolver
 
@@ -122,6 +133,8 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         try {
             api.get("/client")
             googleOn = api.get("/auth/options").optBoolean("google")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) { }
     }
 
@@ -131,23 +144,32 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     private var chat: PhoenixSocket.Channel? = null
 
     init {
+        store.adopt(serverUrl)
+        store.known += serverUrl
         checkVersion()
-        store.token?.let { saved ->
-            restoring = true
-            api.token = saved
-            scope.launch {
-                try {
-                    val all = api.get("/me")
-                    startSession(saved, Me.from(all.getJSONObject("user")))
-                    absorb(all)
-                } catch (e: ApiError) {
-                    if (e.status == 401) store.token = null
-                } catch (e: Exception) {
-                    notice = "Can't reach the server."
-                } finally {
-                    restoring = false
-                }
+        restore()
+    }
+
+    /** Pick up the session we have on this server, if we do. */
+    private fun restore() {
+        val saved = store.token(serverUrl)
+        restoring = saved != null
+        if (saved == null) return
+        val server = serverUrl
+        api.token = saved
+        scope.launch {
+            try {
+                val all = api.get("/me")
+                startSession(saved, Me.from(all.getJSONObject("user")))
+                absorb(all)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiError) {
+                if (e.status == 401) store.setToken(server, null)
+            } catch (e: Exception) {
+                notice = "Can't reach the server."
             }
+            restoring = false
         }
     }
 
@@ -160,12 +182,75 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         store.look = look.name
     }
 
-    fun setServer(url: String) {
-        val u = url.trim().trimEnd('/')
-        serverUrl = u
-        store.server = u
-        api = newApi(u, token)
+    /** Choosing which sosh server to be on (`ServerScreen`), and asking one whether it is one. */
+    var picking by mutableStateOf(false)
+    var checking by mutableStateOf(false)
+        private set
+
+    /** A server to pick: what to call it, its address, and whether we're signed in there. */
+    data class Known(val name: String, val url: String, val signedIn: Boolean)
+
+    fun knownServers(): List<Known> {
+        val named = SERVERS.map { it.second }
+        val rest = (store.known + serverUrl - named.toSet()).sorted()
+        return SERVERS.map { (n, u) -> Known(n, u, store.token(u) != null) } +
+            rest.map { Known(it.substringAfter("://"), it, store.token(it) != null) }
+    }
+
+    /**
+     * Go to another sosh server, once it's answered that it is one. Where
+     * we're signed in already, straight in; our session here is kept for
+     * coming back.
+     */
+    fun setServer(typed: String) {
+        val u = Api.address(typed)
+        if (u == null) {
+            notice = "That isn't a server address."
+            return
+        }
+        if (u == serverUrl) {
+            picking = false
+            return
+        }
+        if (checking) return
+        checking = true
+        app.launch {
+            val found = try {
+                Api(u).get("/client").has("ok")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiError) {
+                // (one that needs a newer app says so once we're there)
+                e.reason == "update_required"
+            } catch (e: Exception) {
+                null
+            }
+            checking = false
+            when (found) {
+                true -> switch(u)
+                false -> notice = "There's no sosh at $u."
+                null -> notice = "Can't reach $u."
+            }
+        }
+    }
+
+    private fun switch(url: String) {
+        // answers still on their way are the old server's
+        scope.cancel()
+        scope = visit()
+        forget()
+        googleNew = null
+        store.googleVerifier = null
+        worldForm = null
+        loadingOlder = false
+        sharing = false
+        serverUrl = url
+        store.server = url
+        store.known += url
+        api = newApi(url, null)
+        picking = false
         checkVersion()
+        restore()
     }
 
     /** The websocket address for the API's server. */
@@ -180,6 +265,8 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     private suspend fun attempt(block: suspend () -> Unit): Boolean = try {
         block()
         true
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: ApiError) {
         notice = e.message
         false
@@ -192,6 +279,8 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         try {
             signedIn(api.post("/auth/login", JSONObject().put("email", email).put("password", password)))
             done(null)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: ApiError) {
             done(e.reason)
             notice = e.message
@@ -275,7 +364,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     private suspend fun signedIn(r: JSONObject) {
         val t = r.getString("token")
-        store.token = t
+        store.setToken(serverUrl, t)
         api.token = t
         startSession(t, Me.from(r.getJSONObject("user")))
         absorb(api.get("/me"))
@@ -287,23 +376,29 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         connect()
     }
 
-    /** From the update screen: off this server, to sign in to another. */
-    fun signOutToServerPicker() {
-        update = null
-        if (me != null) logout()
-    }
-
     fun logout() {
         val t = token
-        scope.launch { if (t != null) runCatching { api.delete("/auth/session") } }
+        val was = api
+        app.launch { if (t != null) runCatching { was.delete("/auth/session") } }
+        store.setToken(serverUrl, null)
+        api = newApi(serverUrl, null)
+        forget()
+    }
+
+    /** Whoever was signed in, off the screen. */
+    private fun forget() {
         socket?.disconnect()
         socket = null
         user = null
         chat = null
-        store.token = null
+        online = false
         token = null
         me = null
         place = null
+        playing = null
+        held = null
+        bag = emptyList()
+        wallet = 0
         servers.clear()
         conversations.clear()
         messages.clear()

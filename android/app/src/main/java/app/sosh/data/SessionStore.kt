@@ -34,12 +34,27 @@ class SessionStore(context: Context) {
         get() = prefs.getString("google", null)
         set(v) = prefs.edit().putString("google", v).apply()
 
-    var token: String?
-        get() = prefs.getString("token", null)?.let { open(it) }
-        set(v) {
-            if (v == null) prefs.edit().remove("token").apply()
-            else prefs.edit().putString("token", seal(v)).apply()
-        }
+    /**
+     * Our session on [server] (null: none). Each server has its own, and only
+     * ever sees that one.
+     */
+    fun token(server: String): String? = prefs.getString("token@$server", null)?.let { open(it) }
+
+    fun setToken(server: String, v: String?) {
+        if (v == null) prefs.edit().remove("token@$server").apply()
+        else prefs.edit().putString("token@$server", seal(v)).apply()
+    }
+
+    /** Every server we've been on, for the picker. */
+    var known: Set<String>
+        get() = prefs.getStringSet("known", null)?.toSet() ?: emptySet()
+        set(v) = prefs.edit().putStringSet("known", v).apply()
+
+    /** Older apps kept one session: it's [server]'s. */
+    fun adopt(server: String) {
+        val old = prefs.getString("token", null) ?: return
+        prefs.edit().putString("token@$server", old).remove("token").apply()
+    }
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

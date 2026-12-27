@@ -39,6 +39,7 @@ import app.sosh.ui.Gamepad
 import app.sosh.ui.MembersScreen
 import app.sosh.ui.WorldScreen
 import app.sosh.ui.Screen
+import app.sosh.ui.ServerScreen
 import app.sosh.ui.SoshTheme
 import app.sosh.ui.retro
 import app.sosh.ui.BookScreen
@@ -61,8 +62,12 @@ class MainActivity : ComponentActivity() {
                 var screen by remember { mutableStateOf(Screen.Chat) }
                 val back = { screen = Screen.Chat }
                 BackHandler(enabled = screen != Screen.Chat) { back() }
+                BackHandler(enabled = app.picking) { app.picking = false }
+                // another server: from its chat
+                LaunchedEffect(app.serverUrl) { screen = Screen.Chat }
                 Box(Modifier.fillMaxSize().retro(app.look)) {
                     when {
+                        app.picking -> ServerScreen(app)
                         app.update != null -> UpdateScreen(app, app.update!!)
                         app.me == null && app.restoring -> Centered("signing in...")
                         app.me == null -> AuthScreen(app)
