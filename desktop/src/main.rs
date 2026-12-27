@@ -13,6 +13,7 @@
 // a windowed app on Windows: no console window behind it (debug builds keep one for logs)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod google;
 mod media;
 mod models;
 mod net;

@@ -4498,6 +4498,7 @@ name = "sosh_desktop"
 version = "0.2.1"
 dependencies = [
  "Petrichor64",
+ "base64 0.23.1",
  "egui",
  "egui-wgpu",
  "egui-winit",
@@ -4506,6 +4507,7 @@ dependencies = [
  "log",
  "pollster 0.4.0",
  "rfd",
+ "ring",
  "serde",
  "serde_json",
  "tungstenite",

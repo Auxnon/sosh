@@ -21,9 +21,87 @@ fn small(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).font(font(MEDIUM, 13.0)).color(INK_DIM));
 }
 
-pub fn explore(ui: &mut Ui, st: &mut State) {
+/// A world being made (`id` None), or one of ours being changed.
+#[derive(Default)]
+pub struct WorldForm {
+    id: Option<i64>,
+    name: String,
+    about: String,
+    policy: usize,
+    land: bool,
+}
+
+/// Who can come in, as the server calls it, on a button, and at length.
+const POLICIES: [(&str, &str, &str); 3] = [
+    ("open", "Anyone", "Public: anyone can join, or fly in by airship."),
+    ("friends", "Friends", "Your friends can join or fly in; anyone else has to ask."),
+    ("approval", "By asking", "Private: everyone has to ask, and only members can fly in."),
+];
+
+impl WorldForm {
+    pub fn of(s: &crate::models::Server) -> Self {
+        WorldForm {
+            id: Some(s.id),
+            name: s.name.clone(),
+            about: s.description.clone(),
+            policy: POLICIES.iter().position(|p| p.0 == s.policy).unwrap_or(0),
+            land: false,
+        }
+    }
+}
+
+pub fn world(ui: &mut Ui, st: &mut State, v: &mut View) {
+    let f = &mut v.world_form;
+    let title = if f.id.is_some() { "World settings" } else { "Make a world" };
+    page(ui, st, title, |ui, st| {
+        ui.set_max_width(520.0);
+        ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
+        if f.id.is_none() {
+            small(ui, "Your own universe of islands, with its own chat. It joins the grid next to the others, so airships can fly there.");
+        }
+        super::auth::field(ui, "name", &mut f.name, false);
+        super::auth::field(ui, "what it's about (or nothing)", &mut f.about, false);
+        section(ui, "who can come in");
+        ui.horizontal(|ui| {
+            for (i, p) in POLICIES.iter().enumerate() {
+                let tone = if f.policy == i { Tone::Green } else { Tone::Plastic };
+                if text_button(ui, p.1, vec2(104.0, 42.0), tone).clicked() {
+                    f.policy = i;
+                }
+            }
+        });
+        small(ui, POLICIES[f.policy].2);
+        if f.id.is_none() {
+            section(ui, "under its islands");
+            ui.horizontal(|ui| {
+                for (land, t) in [(false, "The sea"), (true, "Wild land")] {
+                    let tone = if f.land == land { Tone::Green } else { Tone::Plastic };
+                    if text_button(ui, t, vec2(104.0, 42.0), tone).clicked() {
+                        f.land = land;
+                    }
+                }
+            });
+        }
+        ui.add_space(8.0);
+        let w = ui.available_width();
+        let go = if f.id.is_some() { "Save" } else { "Make it" };
+        if text_button(ui, go, vec2(w, 48.0), Tone::Orange).clicked() {
+            let (name, about, policy) = (f.name.trim(), f.about.trim(), POLICIES[f.policy].0);
+            match f.id {
+                Some(id) => st.update_server(id, name, about, policy),
+                None => st.create_server(name, about, policy, if f.land { "land" } else { "sea" }),
+            }
+        }
+    });
+}
+
+pub fn explore(ui: &mut Ui, st: &mut State, v: &mut View) {
     page(ui, st, "Servers", |ui, st| {
         small(ui, "Each server is a universe of floating islands, with its own chat.");
+        if text_button(ui, "Make your own", vec2(150.0, 42.0), Tone::Green).clicked() {
+            v.world_form = WorldForm::default();
+            st.screen = Screen::World;
+        }
         ui.add_space(8.0);
         let all = st.servers.clone();
         for s in all {

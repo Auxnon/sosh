@@ -14,6 +14,8 @@ pub enum Mode {
     Confirm,
     Forgot,
     Reset,
+    /// After Google, for someone new.
+    Handle,
     Server,
 }
 
@@ -32,6 +34,10 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
     match st.auth_step.take() {
         Some("confirm") => a.mode = Mode::Confirm,
         Some("reset") => a.mode = Mode::Reset,
+        Some("handle") => {
+            a.mode = Mode::Handle;
+            a.handle = st.google_new.as_ref().map(|g| g.suggestion.clone()).unwrap_or_default();
+        }
         _ => {}
     }
     if a.server.is_none() {
@@ -44,6 +50,8 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
         Mode::Login | Mode::Reset => 270.0,
         _ => 220.0,
     };
+    let google = st.google_on && matches!(a.mode, Mode::Login | Mode::Register);
+    let card_h = if google { card_h + 58.0 } else { card_h };
     let logo_h = 150.0;
     let total = logo_h + card_h + 70.0;
     let top = (full.center().y - total / 2.0).max(full.top() + 16.0);
@@ -62,6 +70,7 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
             Mode::Confirm => "Check your email",
             Mode::Forgot => "Forgot your password",
             Mode::Reset => "Set a new password",
+            Mode::Handle => "Pick a handle",
             Mode::Server => "Server",
         };
         ui.label(RichText::new(title).font(font(EXTRA, 22.0)).color(INK));
@@ -77,8 +86,13 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
             return;
         }
         let mut submit = false;
-        submit |= field(ui, "email", &mut a.email, false);
-        if a.mode == Mode::Register {
+        if a.mode == Mode::Handle {
+            let email = st.google_new.as_ref().map(|g| g.email.clone()).unwrap_or_default();
+            ui.label(RichText::new(format!("You're new here, {email}.")).font(font(MEDIUM, 13.0)).color(INK_DIM));
+        } else {
+            submit |= field(ui, "email", &mut a.email, false);
+        }
+        if matches!(a.mode, Mode::Register | Mode::Handle) {
             submit |= field(ui, "handle: what everyone sees", &mut a.handle, false);
             a.handle.retain(|c| c.is_alphanumeric() || c == '_');
             a.handle.truncate(16);
@@ -98,6 +112,7 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
             Mode::Confirm => "Confirm",
             Mode::Forgot => "Email me a code",
             Mode::Reset => "Set password",
+            Mode::Handle => "Start playing",
             Mode::Server => "",
         };
         if text_button(ui, label, vec2(full_w, 48.0), Tone::Green).clicked() || submit {
@@ -109,8 +124,12 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
                 Mode::Confirm => st.confirm(&email, &a.code),
                 Mode::Forgot => st.forgot(&email, |st| st.auth_step = Some("reset")),
                 Mode::Reset => st.reset(&email, &a.code, &a.password),
+                Mode::Handle => st.google_handle(&a.handle),
                 Mode::Server => {}
             }
+        }
+        if google && paper_button(ui, "Continue with Google", vec2(full_w, 48.0)).clicked() {
+            st.google();
         }
         ui.horizontal(|ui| {
             let (left, right): (Option<(&str, Mode)>, Option<(&str, Mode)>) = match a.mode {

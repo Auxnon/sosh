@@ -66,6 +66,10 @@ impl Api {
         self.call("POST", path, Some(body))
     }
 
+    pub fn patch(&self, path: &str, body: Value) -> ApiResult {
+        self.call("PATCH", path, Some(body))
+    }
+
     pub fn delete(&self, path: &str) -> ApiResult {
         self.call("DELETE", path, None)
     }
@@ -180,6 +184,12 @@ pub fn describe(reason: &str, body: Option<&Value>) -> String {
         "unconfirmed" => "Confirm your email first: we sent a new code.",
         "bad_code" => "That code didn't work.",
         "rate_limited" => "Too many tries. Wait a few minutes.",
+        "google_failed" => "Google sign-in didn't work. Try it again.",
+        "google_cancelled" => "Google sign-in was cancelled.",
+        "google_unverified" => "Google hasn't verified that email address.",
+        "email_in_use" => "That email already has an account here: sign in with its password.",
+        "too_many_worlds" => "You've made as many worlds as you can.",
+        "world_full" => "The grid is full for now.",
         "forbidden" => "You can't do that here.",
         "signed_out" => "Signed out.",
         "no_such_user" => "No one has that handle.",

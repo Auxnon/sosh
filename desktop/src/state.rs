@@ -43,8 +43,18 @@ pub enum Screen {
     Friends,
     Bag,
     Members,
+    /// Making a world, or changing ours (`ui::pages::world`).
+    World,
     /// The blueprints book, outside any world (`ui::book`).
     Book,
+}
+
+/// Someone Google vouches for who has no account yet.
+pub struct GoogleNew {
+    code: String,
+    verifier: String,
+    pub email: String,
+    pub suggestion: String,
 }
 
 /// The sosh game the world runs: fetched from the server (the same
@@ -97,6 +107,11 @@ pub struct State {
     pub restoring: bool,
     /// The sign-in screen's next step, once the server says so ("confirm", "reset").
     pub auth_step: Option<&'static str>,
+    /// Does this server do "Continue with Google"?
+    pub google_on: bool,
+    /// Back from Google and new here: a handle to pick (`auth_step` "handle").
+    pub google_new: Option<GoogleNew>,
+    google_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub online: bool,
     pub servers: Vec<Server>,
     pub friends: Friends,
@@ -148,6 +163,9 @@ impl State {
             me: None,
             restoring: false,
             auth_step: None,
+            google_on: false,
+            google_new: None,
+            google_stop: None,
             online: false,
             servers: Vec::new(),
             friends: Friends::default(),
@@ -236,6 +254,10 @@ impl State {
     pub fn check_version(&mut self) {
         self.update = None;
         self.run(|api| api.get("/client"), |_, _| {});
+        self.google_on = false;
+        self.run(|api| api.get("/auth/options"), |st, r| {
+            st.google_on = r.is_ok_and(|o| o.get("google").and_then(Value::as_bool) == Some(true));
+        });
     }
 
     /// Run `call`, putting any error in the notice; `ok` gets the answer.
@@ -441,6 +463,64 @@ impl State {
     pub fn reset(&mut self, email: &str, code: &str, password: &str) {
         let body = json!({"email": email, "code": code, "password": password});
         self.attempt(move |api| api.post("/auth/reset", body), |st, r| st.signed_in(r));
+    }
+
+    /// Sign in with Google: open the browser, and take it from there when it
+    /// comes back.
+    pub fn google(&mut self) {
+        use std::sync::atomic::Ordering;
+        if let Some(s) = self.google_stop.take() {
+            s.store(true, Ordering::Relaxed);
+        }
+        let Some(flow) = crate::google::begin(&self.api.base) else {
+            self.notify("Couldn't start signing in with Google.");
+            return;
+        };
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.google_stop = Some(stop.clone());
+        self.ctx.open_url(egui::OpenUrl::new_tab(&flow.url));
+        self.notify("Carry on in your browser.");
+        self.spawn(move |api| {
+            let came = flow.wait(stop.clone());
+            let r = came.map(|c| match c {
+                Ok(code) => {
+                    let r = api.post("/auth/google", json!({"code": code, "verifier": flow.verifier}));
+                    r.map(|v| (v, code, flow.verifier)).map_err(|e| e.message)
+                }
+                Err(why) => Err(crate::net::describe(&why, None)),
+            });
+            Box::new(move |st: &mut State| {
+                if stop.load(Ordering::Relaxed) || st.me.is_some() {
+                    return;
+                }
+                match r {
+                    None => {}
+                    Some(Err(why)) => st.notify(&why),
+                    Some(Ok((v, code, verifier))) => {
+                        if v.get("token").is_some() {
+                            st.signed_in(v);
+                        } else {
+                            let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+                            st.google_new = Some(GoogleNew { code, verifier, email: s("email"), suggestion: s("suggestion") });
+                            st.auth_step = Some("handle");
+                        }
+                    }
+                }
+            })
+        });
+    }
+
+    /// The handle someone new picked, after Google.
+    pub fn google_handle(&mut self, handle: &str) {
+        let Some(g) = &self.google_new else { return };
+        let body = json!({"code": g.code, "verifier": g.verifier, "handle": handle});
+        self.attempt(
+            move |api| api.post("/auth/google", body),
+            |st, r| {
+                st.google_new = None;
+                st.signed_in(r)
+            },
+        );
     }
 
     fn signed_in(&mut self, r: Value) {
@@ -958,6 +1038,34 @@ impl State {
                     st.notify(&format!("Asked to join {name}: someone there has to let you in."));
                     st.refresh_servers();
                 }
+            },
+        );
+    }
+
+    /// Make a world of our own, and go to it.
+    pub fn create_server(&mut self, name: &str, description: &str, policy: &str, kind: &str) {
+        let body = json!({"name": name, "description": description, "policy": policy, "kind": kind});
+        self.attempt(
+            move |api| api.post("/servers", body),
+            |st, r| {
+                let Some(id) = r["server"].get("id").and_then(Value::as_i64) else { return };
+                st.notify(&format!("Made {}.", r["server"]["name"].as_str().unwrap_or("it")));
+                st.refresh_servers();
+                st.screen = Screen::Chat;
+                st.open(Some(Place::InServer(id)));
+            },
+        );
+    }
+
+    /// Change what a world of ours is called and who can come in.
+    pub fn update_server(&mut self, id: i64, name: &str, description: &str, policy: &str) {
+        let body = json!({"name": name, "description": description, "policy": policy});
+        self.attempt(
+            move |api| api.patch(&format!("/servers/{id}"), body),
+            |st, _| {
+                st.notify("Saved.");
+                st.refresh_servers();
+                st.screen = Screen::Chat;
             },
         );
     }

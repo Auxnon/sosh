@@ -30,6 +30,7 @@ pub struct View {
     pub gift: Option<chat::GiftForm>,
     pub big_picture: Option<crate::models::Media>,
     pub friend_field: String,
+    pub world_form: pages::WorldForm,
     pub invite_field: String,
     /// The pocket being dragged.
     pub dragging: Option<usize>,
@@ -120,10 +121,11 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View) {
     let body = Rect::from_min_max(pos2(body.left(), body.top() + 8.0), pos2(body.right(), body.bottom() - 12.0));
     root.scope_builder(UiBuilder::new().max_rect(body), |ui| match st.screen {
         Screen::Chat => chat::place(ui, st, v, !docked),
-        Screen::Explore => pages::explore(ui, st),
+        Screen::Explore => pages::explore(ui, st, v),
         Screen::Friends => pages::friends(ui, st, v),
         Screen::Bag => pages::bag(ui, st, v),
         Screen::Members => pages::members(ui, st, v),
+        Screen::World => pages::world(ui, st, v),
         Screen::Book => book::page(ui, st, v),
     });
 

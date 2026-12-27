@@ -23,6 +23,9 @@ tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 rfd = "0.18"
 log = "0.4"
+# signing in with Google (src/google.rs); both are rustls's and ours already
+ring = "0.17"
+base64 = "0.23"
 # The engine, as a library (its src/instance.rs): the world and shared carts.
 # Its own window, console and `chor` binary stay out (no default features).
 petrichor64 = { package = "Petrichor64", git = "https://github.com/Auxnon/Petrichor64", rev = "18cf4938b42c6b836df6ca3a3f56f2699e73f38a", default-features = false, features = ["headed", "silt", "audio", "studio", "ws"] }

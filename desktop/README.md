@@ -74,6 +74,7 @@ been clicked) goes to it.
 | `src/media.rs` | pictures: fetched, decoded (png and apng, jpeg, gif, webp; moving ones keep their frames), kept as textures |
 | `src/store.rs` | the server and session token, in `~/.config/sosh/session.json` (mode 600); `SOSH_CONFIG` points elsewhere |
 | `src/theme.rs` | colours, fonts, plastic and paper, drawn icons |
+| `src/google.rs` | "Continue with Google": the browser, and the port it comes back to |
 | `src/ui/` | sign in (`auth`), the rail and its page (`drawer`), the open place (`chat`), the pages over it (`pages`), the book and its search (`book`) |
 
 Pictures are shared with the picture button, or by dropping a file on the

@@ -126,6 +126,11 @@ fn page_contents(ui: &mut Ui, st: &mut State, v: &mut View, page: Rect) {
                             st.screen = Screen::Members;
                             v.drawer_open = false;
                         }
+                        if s.can("manage_server") && paper_button(ui, "Settings", vec2(w, 46.0)).clicked() {
+                            v.world_form = super::pages::WorldForm::of(&s);
+                            st.screen = Screen::World;
+                            v.drawer_open = false;
+                        }
                         let people: Vec<String> =
                             st.members.iter().filter(|m| m.status == "member").take(12).map(|m| m.person.handle.clone()).collect();
                         if !people.is_empty() {
