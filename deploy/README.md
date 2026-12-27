@@ -146,6 +146,8 @@ sudo sosh-deploy rollback
 
 ## Without NixOS
 
+The test server (sosh-test.makeavoy.com): `deploy/TEST-SERVER.md`.
+
 On Google Cloud: `deploy/gcp/README.md` (a Debian VM, Caddy, backups).
 
 Anything that runs containers does: the image needs `SECRET_KEY_BASE` and
