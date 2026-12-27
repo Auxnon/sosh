@@ -7,6 +7,11 @@ defmodule SoshWeb.Api.ServerController do
 
   def index(conn, _), do: ok(conn, %{servers: Servers.list(conn.assigns.user)})
 
+  def create(conn, params) do
+    attrs = Map.take(params, ["name", "description", "policy", "kind"])
+    reply(conn, Servers.create(conn.assigns.user, attrs), &%{server: Servers.public(&1)})
+  end
+
   def members(conn, %{"id" => id}) do
     case Servers.get(id) do
       nil -> error(conn, :no_such_server)

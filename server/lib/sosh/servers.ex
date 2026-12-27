@@ -22,15 +22,16 @@ defmodule Sosh.Servers do
       up to admin
 
   Nobody acts on someone of their own role or higher. The world was seeded
-  with ten open servers (`seed/0`), owned by no one; a world-creation
-  system comes later.
+  with ten open servers (`seed/0`), owned by no one; `create/2` makes
+  someone their own, on the nearest free cell of the grid that touches one
+  already there, so airships can always get to it.
 
   Changes go out on `user:<id>` (`servers`) for the people affected and on
   `server:<id>` (`members`) for everyone there.
   """
   import Ecto.Query
 
-  alias Sosh.{Accounts, Friends, Repo, Universes}
+  alias Sosh.{Accounts, Friends, Repo, Sim, UniverseRecord, Universes}
   alias Sosh.Accounts.User
   alias Sosh.Social.{Membership, Server}
 
@@ -172,7 +173,80 @@ defmodule Sosh.Servers do
     |> Enum.map(&%{user: User.public(&1.user), role: &1.role, status: &1.status})
   end
 
+  # -- making one
+
+  @doc """
+  A new world for `me`, who owns it: `attrs` are `name`, `description`,
+  `policy` and `kind` (`"sea"` or `"land"`, what lies below). `{:ok, server}`,
+  or `{:error, changeset | :too_many_worlds | :world_full}`.
+  """
+  def create(%User{} = me, attrs) do
+    limits = Application.get_env(:sosh, __MODULE__, [])
+    kind = if attrs["kind"] in ["sea", "land"], do: attrs["kind"], else: Enum.random(["sea", "land"])
+
+    made =
+      Repo.transaction(fn ->
+        # one at a time: they'd pick the same cell, or slip past the limits
+        Repo.query!("select pg_advisory_xact_lock(hashtext('sosh.servers.create'))")
+        mine = Repo.aggregate(from(s in Server, where: s.owner_id == ^me.id), :count)
+
+        cond do
+          mine >= (limits[:each] || 3) -> Repo.rollback(:too_many_worlds)
+          Repo.aggregate(Server, :count) >= (limits[:all] || 200) -> Repo.rollback(:world_full)
+          true -> :ok
+        end
+
+        {gx, gy} = free_spot()
+
+        s =
+          case Repo.insert(Server.changeset(%Server{gx: gx, gy: gy, owner_id: me.id}, attrs)) do
+            {:ok, s} -> s
+            {:error, cs} -> Repo.rollback(cs)
+          end
+
+        Repo.insert!(%Membership{server_id: s.id, user_id: me.id, status: "member", role: "owner"})
+        Repo.insert!(%UniverseRecord{gx: gx, gy: gy, kind: kind, seed: Universes.new_seed()})
+        s
+      end)
+
+    with {:ok, s} <- made do
+      # there now, so its neighbours can open the way
+      Universes.create({s.gx, s.gy}, kind)
+      Sim.ensure({s.gx, s.gy})
+      changed(s, [me.id])
+      {:ok, s}
+    end
+  end
+
+  # The free cell nearest the plaza that's beside a universe.
+  defp free_spot do
+    taken = Universes.list() |> Enum.reject(&Universes.wild?/1) |> MapSet.new()
+
+    taken
+    |> Enum.flat_map(fn u -> for {_, n} <- Universes.neighbours(u), do: n end)
+    |> Enum.reject(&MapSet.member?(taken, &1))
+    |> Enum.min_by(fn {x, y} -> {x * x + y * y, x, y} end, fn -> {0, 0} end)
+  end
+
   # -- joining
+
+  @doc """
+  May `user_id`, arriving by airship, come into universe `u`? Where they'd be
+  let straight in, landing joins them, so it's among their servers from then
+  on; elsewhere they have to be members already.
+  """
+  def land(u, user_id) do
+    may_enter?(u, user_id) or
+      with %Server{} = s <- at(u),
+           %User{} = me <- Accounts.get_user(user_id),
+           m when m == nil or m.status == "invited" <- membership(s.id, user_id),
+           true <- m != nil or straight_in?(s, me),
+           {:ok, "member"} <- join(me, s.id) do
+        true
+      else
+        _ -> false
+      end
+  end
 
   @doc """
   Ask to join, or accept an invitation: `{:ok, "member" | "pending"}` or

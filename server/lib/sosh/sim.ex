@@ -135,8 +135,22 @@ defmodule Sosh.Sim do
   @doc "Stop universe `u`'s process, if it's running."
   def stop(u) do
     case Registry.lookup(Sosh.Sims, u) do
-      [{pid, _}] -> DynamicSupervisor.terminate_child(Sosh.SimSup, pid)
-      [] -> :ok
+      [{pid, _}] ->
+        done = DynamicSupervisor.terminate_child(Sosh.SimSup, pid)
+        forgotten(u, pid)
+        done
+
+      [] ->
+        :ok
+    end
+  end
+
+  # The registry drops a dead process a moment after it's gone; until then
+  # `ensure/1` would answer with it.
+  defp forgotten(u, pid) do
+    if match?([{^pid, _}], Registry.lookup(Sosh.Sims, u)) do
+      Process.sleep(1)
+      forgotten(u, pid)
     end
   end
 
@@ -821,12 +835,13 @@ defmodule Sosh.Sim do
       {:ok, _} ->
         GenServer.cast(via(to), {:arrive, cargo, Universes.opposite(side)})
 
-        # Only members of the server there go along; anyone else is set
-        # down on this universe's home island instead.
+        # Members of the server there go along, and anyone it lets straight
+        # in, who joins by landing; the rest are set down on this universe's
+        # home island instead.
         {going, staying} =
           Enum.split_with(riders, fn user ->
             case Lobby.get(user) do
-              %{account_id: a} when a != nil -> Sosh.Servers.may_enter?(to, a)
+              %{account_id: a} when a != nil -> Sosh.Servers.land(to, a)
               _ -> true
             end
           end)

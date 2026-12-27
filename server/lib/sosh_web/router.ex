@@ -56,6 +56,7 @@ defmodule SoshWeb.Router do
     delete "/friends/:handle", FriendController, :delete
 
     get "/servers", ServerController, :index
+    post "/servers", ServerController, :create
     patch "/servers/:id", ServerController, :update
     get "/servers/:id/members", ServerController, :members
     post "/servers/:id/join", ServerController, :join

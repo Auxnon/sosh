@@ -115,6 +115,9 @@ defmodule SoshWeb.UserChannel do
 
   defp answer("invite", %{"id" => id, "handle" => h}, me, _), do: wrap(Servers.invite(me, id, h))
 
+  defp answer("server_create", p, me, _),
+    do: wrap(Servers.create(me, Map.take(p, ["name", "description", "policy", "kind"])), &%{server: Servers.public(&1)})
+
   defp answer("server_update", %{"id" => id} = p, me, _),
     do: wrap(Servers.update(me, id, Map.take(p, ["name", "description", "policy"])), &%{server: Servers.public(&1)})
 

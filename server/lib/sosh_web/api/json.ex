@@ -20,7 +20,9 @@ defmodule SoshWeb.Api.Json do
     too_big: 413,
     bad_media: 415,
     bad_ticket: 403,
-    expired: 403
+    expired: 403,
+    too_many_worlds: 409,
+    world_full: 409
   }
 
   def ok(conn, body \\ %{ok: true}), do: json(conn, body)

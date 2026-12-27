@@ -85,6 +85,12 @@ if config_env() == :prod do
     http: [ip: ip, port: port],
     secret_key_base: secret_key_base
 
+  # How many worlds people may make: each, and all together (every one takes
+  # some of the server's memory)
+  config :sosh, Sosh.Servers,
+    each: String.to_integer(System.get_env("SOSH_WORLDS_EACH") || "3"),
+    all: String.to_integer(System.get_env("SOSH_WORLDS_ALL") || "200")
+
   # Email (sign-up and password codes). With SMTP_HOST it goes out by SMTP;
   # without, it's only logged, codes included, so a fresh deploy can still
   # confirm accounts from `journalctl -u podman-sosh`.

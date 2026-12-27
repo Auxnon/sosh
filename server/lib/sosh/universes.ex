@@ -45,7 +45,7 @@ defmodule Sosh.Universes do
   running open the side facing it.
   """
   def create({gx, gy} = u, kind \\ "sea", seed \\ nil) when kind in @kinds do
-    seed = seed || :rand.uniform(4_611_686_018_427_387_903)
+    seed = seed || new_seed()
 
     Repo.insert!(%UniverseRecord{gx: gx, gy: gy, kind: kind, seed: seed},
       on_conflict: :nothing,
@@ -55,6 +55,8 @@ defmodule Sosh.Universes do
     for {_, n} <- neighbours(u), do: Sim.reopen(n)
     get(u)
   end
+
+  def new_seed, do: :rand.uniform(4_611_686_018_427_387_903)
 
   @doc "The universe on `side` (:east, :west, :north or :south) of `u`."
   def beside({gx, gy}, side) do
