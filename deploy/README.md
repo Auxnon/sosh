@@ -66,6 +66,15 @@ POSTGRES_PASSWORD=...      # openssl rand -hex 24  (used by both containers)
 # MAIL_FROM=no-reply@makeavoy.com
 ```
 
+"Continue with Google" is plain OAuth, no Firebase. In the Google Cloud
+console, under Google Auth Platform: fill in Branding, set Audience to
+External and publish it (only the email address is asked for, so there's no
+review), then under Clients make a **Web application** client with the
+redirect URI `https://<PHX_HOST>/auth/google/callback`. Put its id and secret
+in the same file as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and restart
+the server. The one client serves the web page and both apps; without it the
+button doesn't show.
+
 Without `SMTP_HOST`, emails aren't sent: they're logged in full, so you can
 read sign-up and reset codes with `journalctl -u podman-sosh | grep -A8 Subject`.
 Set up a sender (any SMTP provider; 465 is TLS, other ports STARTTLS) before

@@ -310,6 +310,12 @@ anything farther.
 `phx.lua` speaks Phoenix Channels (V2 JSON serializer) over the engine's
 websocket, with reply callbacks for request/response pushes.
 
+On the web the page signs people in, over the game (`web/signin.js`,
+`web/signin.css`: the apps' look), through `/api/auth/*`; it calls the game's
+`web_sign_in(token, id, handle)`, keeps the session in an `HttpOnly` cookie
+(`/web/session`) for next time, and comes back when the game's screen is
+`auth` again. Elsewhere the game's own form does it:
+
 The socket starts signed out (account.lua). It can only join
 **`auth:lobby`**: `login`, `register` (the server emails a 6-digit code),
 `confirm`, `resend`, `forgot` and `reset`, each answering a session `token`
@@ -337,7 +343,8 @@ looks, the way home and the bag, which the app has as its own screens). The clie
   one at a station you're in range of in one, with no stroke; replies
   what came of it as `craft_action` does, and your `bag`; heavy furniture
   is `place_or_carry`, finished only in a world), `members`,
-  `member` (moderation), `invite`, `server_update`, `media_ticket`
+  `member` (moderation), `invite`, `server_create` {name, description, policy, kind},
+  `server_update`, `media_ticket`
   (`place`: `"server:<id>"`: a ticket for the web page to share pictures
   there), `upload` (`data` in base64, `name`: a picture or cart to attach,
   for clients that can't make HTTP requests). Events tell you
