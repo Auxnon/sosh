@@ -1,8 +1,11 @@
 package app.sosh
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +32,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 /** Where the chat pane is: a server's chat, or a conversation with someone. */
 sealed class Place {
@@ -102,10 +107,22 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         scope.launch(Dispatchers.Main) { update = Update(o.optString("min"), o.optString("download")) }
     }
 
+    /** Someone Google vouches for who has no account yet: they pick a handle. */
+    data class GoogleNew(val code: String, val verifier: String, val email: String, val suggestion: String)
+
+    /** Does this server do "Continue with Google"? */
+    var googleOn by mutableStateOf(false)
+        private set
+    var googleNew by mutableStateOf<GoogleNew?>(null)
+
     /** Ask the server whether this app is new enough (before signing in). */
     private fun checkVersion() = scope.launch {
         update = null
-        try { api.get("/client") } catch (e: Exception) { }
+        googleOn = false
+        try {
+            api.get("/client")
+            googleOn = api.get("/auth/options").optBoolean("google")
+        } catch (e: Exception) { }
     }
 
     private var api = newApi(serverUrl, null)
@@ -207,6 +224,52 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     fun reset(email: String, code: String, password: String) = scope.launch {
         attempt {
             signedIn(api.post("/auth/reset", JSONObject().put("email", email).put("code", code).put("password", password)))
+        }
+    }
+
+    /**
+     * Sign in with Google, in the browser (the server's
+     * `SoshWeb.GoogleController`): it comes back to `sosh://signed-in` with a
+     * code that's only good with the verifier we keep.
+     */
+    fun google(context: Context) {
+        val flags = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        val verifier = Base64.encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) }, flags)
+        val challenge = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()), flags)
+        store.googleVerifier = verifier
+        val url = Uri.parse("${serverUrl.trimEnd('/')}/auth/google?client=android&challenge=$challenge")
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, url))
+        } catch (e: ActivityNotFoundException) {
+            notice = "There's no browser to sign in with."
+        }
+    }
+
+    /** The browser came back (or `uri` is nothing of ours). */
+    fun googleBack(uri: Uri?) {
+        if (uri?.scheme != "sosh" || uri.host != "signed-in" || me != null) return
+        val verifier = store.googleVerifier ?: return
+        store.googleVerifier = null
+        val code = uri.getQueryParameter("code")
+        if (code == null) {
+            notice = Api.describe(uri.getQueryParameter("error") ?: "google_failed")
+            return
+        }
+        scope.launch {
+            attempt {
+                val r = api.post("/auth/google", JSONObject().put("code", code).put("verifier", verifier))
+                if (r.has("token")) signedIn(r)
+                else googleNew = GoogleNew(code, verifier, r.optString("email"), r.optString("suggestion"))
+            }
+        }
+    }
+
+    fun googleHandle(handle: String) = scope.launch {
+        val g = googleNew ?: return@launch
+        attempt {
+            val r = api.post("/auth/google", JSONObject().put("code", g.code).put("verifier", g.verifier).put("handle", handle))
+            googleNew = null
+            signedIn(r)
         }
     }
 
@@ -563,10 +626,28 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         if (attempt { api.post("/servers/${s.id}/invite", JSONObject().put("handle", handle)) }) notice = "Invited @$handle."
     }
 
-    fun updateServer(s: Server, name: String, description: String, policy: String) = scope.launch {
+    /** The world whose settings are open (null: a new one is being made). */
+    var worldForm: Server? = null
+
+    /** Make a world of our own, and go to it. */
+    fun createServer(name: String, description: String, policy: String, kind: String, done: () -> Unit) = scope.launch {
+        attempt {
+            val s = api.post(
+                "/servers",
+                JSONObject().put("name", name).put("description", description).put("policy", policy).put("kind", kind),
+            ).getJSONObject("server")
+            setServers(api.get("/servers").getJSONArray("servers"))
+            open(Place.InServer(s.getLong("id")))
+            notice = "Made ${s.optString("name")}."
+            done()
+        }
+    }
+
+    fun updateServer(s: Server, name: String, description: String, policy: String, done: () -> Unit) = scope.launch {
         attempt {
             api.patch("/servers/${s.id}", JSONObject().put("name", name).put("description", description).put("policy", policy))
             setServers(api.get("/servers").getJSONArray("servers"))
+            done()
         }
     }
 

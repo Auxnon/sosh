@@ -32,7 +32,7 @@ release builds only allow https.
 | `net/Phoenix.kt` | a Phoenix Channels client (v2 JSON frames) over OkHttp's websocket: heartbeats, reconnects, rejoins |
 | `data/Models.kt` | the server's JSON as data classes |
 | `data/SessionStore.kt` | the token, sealed with an Android Keystore AES-GCM key |
-| `ui/AuthScreen.kt` | sign in, sign up, confirm the emailed code, forgot/reset password, server address |
+| `ui/AuthScreen.kt` | sign in, sign up, confirm the emailed code, forgot/reset password, Google (in the browser, back by `sosh://signed-in`), server address |
 | `ui/Theme.kt`, `ui/Kit.kt` | the look: console plastic around cozy paper (indigo, cream, leaf green, orange; M PLUS Rounded 1c and Michroma, subset to Latin in `res/font`), and its pieces: plastic buttons, paper cards, name tags, item icons |
 | `ui/MainScreen.kt` | the server rail (memory-card slots): a drawer on a phone, docked beside the chat from 840dp wide (tablets, unfolded phones). The chat as speech bubbles with @mentions, presents and pictures, the message tray (present, picture, text) and Chat / Both / World, wrapping a present |
 | `ui/MediaView.kt` | pictures in messages (Coil; gifs and animated webp move, tap one for it large) and shared Petrichor64 carts: press Play and it runs in the chat, in a web view of its own on the server's fenced `/play/<key>` page, with no token, no storage and nothing loaded but the engine and that cart |

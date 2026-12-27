@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,7 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sosh.AppState
 
-private enum class Mode { Login, Register, Confirm, Forgot, Reset, Server }
+private enum class Mode { Login, Register, Confirm, Forgot, Reset, Handle, Server }
 
 /**
  * Signing in, by email. A new account is confirmed with the 6-digit code
@@ -60,6 +62,11 @@ fun AuthScreen(app: AppState) {
     var password by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
     var server by rememberSaveable { mutableStateOf(app.serverUrl) }
+    val context = LocalContext.current
+    // back from Google, and new here
+    LaunchedEffect(app.googleNew) {
+        app.googleNew?.let { handle = it.suggestion; mode = Mode.Handle }
+    }
     val login = { app.login(email, password) { if (it == "unconfirmed") mode = Mode.Confirm } }
 
     Column(
@@ -82,6 +89,7 @@ fun AuthScreen(app: AppState) {
                     Mode.Confirm -> "Check your email"
                     Mode.Forgot -> "Forgot your password"
                     Mode.Reset -> "Set a new password"
+                    Mode.Handle -> "Pick a handle"
                     Mode.Server -> "Server"
                 },
                 style = MaterialTheme.typography.titleLarge, color = Ink,
@@ -96,8 +104,9 @@ fun AuthScreen(app: AppState) {
                 }
                 return@Column
             }
-            Field("email", email, { email = it.trim() }, KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
-            if (mode == Mode.Register) {
+            if (mode == Mode.Handle) Text("You're new here, ${app.googleNew?.email ?: "you"}.", color = InkDim, fontSize = 13.sp)
+            else Field("email", email, { email = it.trim() }, KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
+            if (mode == Mode.Register || mode == Mode.Handle) {
                 Field(
                     "handle: what everyone sees", handle, { handle = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(16) },
                     KeyboardOptions(imeAction = ImeAction.Next),
@@ -124,6 +133,7 @@ fun AuthScreen(app: AppState) {
                         Mode.Confirm -> app.confirm(email, code)
                         Mode.Forgot -> app.forgot(email) { mode = Mode.Reset }
                         Mode.Reset -> app.reset(email, code, password)
+                        Mode.Handle -> app.googleHandle(handle)
                         Mode.Server -> {}
                     }
                 },
@@ -136,10 +146,14 @@ fun AuthScreen(app: AppState) {
                         Mode.Confirm -> "Confirm"
                         Mode.Forgot -> "Email me a code"
                         Mode.Reset -> "Set password"
+                        Mode.Handle -> "Start playing"
                         Mode.Server -> ""
                     },
                     fontWeight = FontWeight.ExtraBold, fontSize = 16.sp,
                 )
+            }
+            if (app.googleOn && (mode == Mode.Login || mode == Mode.Register)) {
+                PaperButton("Continue with Google", { app.google(context) }, Modifier.fillMaxWidth().height(52.dp))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 when (mode) {
@@ -173,7 +187,7 @@ private fun Link(text: String, onClick: () -> Unit) {
 
 /** A text field on paper. */
 @Composable
-private fun Field(
+fun Field(
     label: String, value: String, change: (String) -> Unit, keyboard: KeyboardOptions,
     secret: Boolean = false, done: () -> Unit = {},
 ) {

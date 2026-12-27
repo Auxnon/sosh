@@ -24,7 +24,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -48,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,9 +83,14 @@ fun Page(title: String, back: () -> Unit, content: @Composable ColumnScope.() ->
 
 /** Every server: enter the ones we're in, ask to join the rest. */
 @Composable
-fun ExploreScreen(app: AppState, back: () -> Unit) = Page("Servers", back) {
+fun ExploreScreen(app: AppState, back: () -> Unit, make: () -> Unit) = Page("Servers", back) {
     LaunchedEffect(Unit) { app.refreshServers() }
     LazyColumn(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            PlasticButton(make, Modifier.fillMaxWidth().height(50.dp), tone = Tone.Green) {
+                Text("Make your own", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            }
+        }
         items(app.servers, key = { it.id }) { s ->
             Surface(color = Panel, shape = RoundedCornerShape(12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -106,6 +114,62 @@ fun ExploreScreen(app: AppState, back: () -> Unit) = Page("Servers", back) {
                         else -> OutlinedButton({ app.join(s) }) { Text(if (s.policy == "open") "Join" else "Ask") }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Who can come in, as the server calls it, on a button, and at length. */
+private val policies = listOf(
+    Triple("open", "Anyone", "Public: anyone can join, or fly in by airship."),
+    Triple("friends", "Friends", "Your friends can join or fly in; anyone else has to ask."),
+    Triple("approval", "By asking", "Private: everyone has to ask, and only members can fly in."),
+)
+
+/** Make a world (`s` null), or change one of ours. */
+@Composable
+fun WorldScreen(app: AppState, s: Server?, back: () -> Unit) = Page(if (s == null) "Make a world" else "World settings", back) {
+    var name by rememberSaveable { mutableStateOf(s?.name ?: "") }
+    var about by rememberSaveable { mutableStateOf(s?.description ?: "") }
+    var policy by rememberSaveable { mutableStateOf(s?.policy ?: "open") }
+    var kind by rememberSaveable { mutableStateOf("sea") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+        PaperCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (s == null) {
+                    Text(
+                        "Your own universe of islands, with its own chat. It joins the grid next to the others, so airships can fly there.",
+                        color = InkDim, fontSize = 13.sp,
+                    )
+                }
+                Field("name", name, { name = it.take(32) }, KeyboardOptions(imeAction = ImeAction.Next))
+                Field("what it's about (or nothing)", about, { about = it.take(200) }, KeyboardOptions(imeAction = ImeAction.Done))
+                Label("who can come in", color = InkFaint)
+                Choices(policies.map { it.first to it.second }, policy) { policy = it }
+                Text(policies.first { it.first == policy }.third, color = InkDim, fontSize = 13.sp)
+                if (s == null) {
+                    Label("under its islands", color = InkFaint)
+                    Choices(listOf("sea" to "The sea", "land" to "Wild land"), kind) { kind = it }
+                }
+                PlasticButton(
+                    {
+                        if (s == null) app.createServer(name.trim(), about.trim(), policy, kind, back)
+                        else app.updateServer(s, name.trim(), about.trim(), policy, back)
+                    },
+                    Modifier.fillMaxWidth().height(52.dp), tone = Tone.Orange,
+                ) { Text(if (s == null) "Make it" else "Save", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) }
+            }
+        }
+    }
+}
+
+/** A few buttons, one of them on. */
+@Composable
+private fun Choices(all: List<Pair<String, String>>, on: String, pick: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        all.forEach { (value, label) ->
+            PlasticButton({ pick(value) }, Modifier.weight(1f), tone = if (value == on) Tone.Green else Tone.Plastic) {
+                Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
             }
         }
     }
@@ -257,16 +321,15 @@ private fun CountDialog(app: AppState, item: String, to: String, close: () -> Un
  * them. Tap someone to act on them, as far as your role allows.
  */
 @Composable
-fun MembersScreen(app: AppState, back: () -> Unit) {
+fun MembersScreen(app: AppState, back: () -> Unit, settings: () -> Unit) {
     val s = serverFor(app) ?: run { back(); return }
     LaunchedEffect(s.id) { app.loadMembers() }
     var acting by remember { mutableStateOf<Member?>(null) }
     var inviting by remember { mutableStateOf(false) }
-    var settings by remember { mutableStateOf(false) }
     Page("${s.name}: members", back) {
         Row(Modifier.padding(horizontal = 12.dp)) {
             if (s.can("invite")) TextButton({ inviting = true }) { Text("Invite") }
-            if (s.can("manage_server")) TextButton({ settings = true }) { Text("Settings") }
+            if (s.can("manage_server")) TextButton(settings) { Text("Settings") }
             Spacer(Modifier.weight(1f))
             if (s.role != "owner") TextButton({ app.leave(s); back() }) { Text("Leave", color = Bad) }
         }
@@ -290,7 +353,6 @@ fun MembersScreen(app: AppState, back: () -> Unit) {
     }
     acting?.let { m -> MemberActions(app, s, m) { acting = null } }
     if (inviting) HandleDialog("Invite to ${s.name}", { inviting = false }) { app.invite(s, it); inviting = false }
-    if (settings) ServerSettings(app, s) { settings = false }
 }
 
 @Composable
@@ -332,36 +394,6 @@ fun HandleDialog(title: String, close: () -> Unit, done: (String) -> Unit) {
         title = { Text(title) },
         text = { OutlinedTextField(h, { h = it.removePrefix("@").take(16) }, label = { Text("handle") }, singleLine = true) },
         confirmButton = { Button({ if (h.isNotBlank()) done(h) }) { Text("OK") } },
-        dismissButton = { TextButton(close) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun ServerSettings(app: AppState, s: Server, close: () -> Unit) {
-    var name by remember { mutableStateOf(s.name) }
-    var about by remember { mutableStateOf(s.description) }
-    var policy by remember { mutableStateOf(s.policy) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text("Server settings") },
-        text = {
-            Column {
-                OutlinedTextField(name, { name = it.take(32) }, label = { Text("name") }, singleLine = true)
-                OutlinedTextField(about, { about = it.take(200) }, label = { Text("description") })
-                Spacer(Modifier.height(8.dp))
-                Text("Who gets in", color = TextDim)
-                ChipFlow(listOf("open", "friends", "approval"), policy, label = { it }) { policy = it }
-                Text(
-                    when (policy) {
-                        "open" -> "Anyone who asks is in."
-                        "friends" -> "Your friends are in straight away; anyone else waits for approval."
-                        else -> "Everyone waits for a moderator to let them in."
-                    },
-                    color = TextDim, fontSize = 12.sp,
-                )
-            }
-        },
-        confirmButton = { Button({ app.updateServer(s, name, about, policy); close() }) { Text("Save") } },
         dismissButton = { TextButton(close) { Text("Cancel") } },
     )
 }

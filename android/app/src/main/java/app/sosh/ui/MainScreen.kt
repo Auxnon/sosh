@@ -113,7 +113,7 @@ import app.sosh.data.Message
 import app.sosh.data.Server
 import kotlinx.coroutines.launch
 
-enum class Screen { Chat, Explore, Friends, Bag, Creator, Members, Book }
+enum class Screen { Chat, Explore, Friends, Bag, Creator, Members, World, Book }
 
 /**
  * The app once signed in: a drawer with the server rail (Discord style),
@@ -445,6 +445,9 @@ private fun Drawer(app: AppState, go: (Screen) -> Unit, close: () -> Unit) {
                             Text("Enter the world", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                         }
                         PaperButton("Members", { go(Screen.Members); close() }, Modifier.fillMaxWidth().height(48.dp))
+                        if (s.can("manage_server")) {
+                            PaperButton("Settings", { app.worldForm = s; go(Screen.World); close() }, Modifier.fillMaxWidth().height(48.dp))
+                        }
                     }
                     val people = app.members.filter { it.status == "member" }.take(12)
                     if (people.isNotEmpty()) {

@@ -29,6 +29,11 @@ class SessionStore(context: Context) {
         get() = prefs.getString("look", null)
         set(v) = prefs.edit().putString("look", v).apply()
 
+    /** The verifier of a Google sign-in under way in the browser (we may be stopped meanwhile). */
+    var googleVerifier: String?
+        get() = prefs.getString("google", null)
+        set(v) = prefs.edit().putString("google", v).apply()
+
     var token: String?
         get() = prefs.getString("token", null)?.let { open(it) }
         set(v) {

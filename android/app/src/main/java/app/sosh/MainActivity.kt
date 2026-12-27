@@ -1,5 +1,6 @@
 package app.sosh
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -36,6 +37,7 @@ import app.sosh.ui.ExploreScreen
 import app.sosh.ui.FriendsScreen
 import app.sosh.ui.Gamepad
 import app.sosh.ui.MembersScreen
+import app.sosh.ui.WorldScreen
 import app.sosh.ui.Screen
 import app.sosh.ui.SoshTheme
 import app.sosh.ui.retro
@@ -53,6 +55,7 @@ class MainActivity : ComponentActivity() {
             ImageLoader.Builder(ctx).components { add(AnimatedImageDecoder.Factory()) }.build()
         }
         app = AppState(applicationContext, lifecycleScope)
+        if (savedInstanceState == null) app.googleBack(intent?.data)
         setContent {
             SoshTheme {
                 var screen by remember { mutableStateOf(Screen.Chat) }
@@ -65,11 +68,12 @@ class MainActivity : ComponentActivity() {
                         app.me == null -> AuthScreen(app)
                         else -> when (screen) {
                             Screen.Chat -> ChatScreen(app) { screen = it }
-                            Screen.Explore -> ExploreScreen(app, back)
+                            Screen.Explore -> ExploreScreen(app, back) { app.worldForm = null; screen = Screen.World }
                             Screen.Friends -> FriendsScreen(app, back) { h -> app.open(Place.WithPerson(h)); back() }
                             Screen.Bag -> BagScreen(app, back)
                             Screen.Creator -> CreatorScreen(app, back)
-                            Screen.Members -> MembersScreen(app, back)
+                            Screen.Members -> MembersScreen(app, back) { app.worldForm = (app.place as? Place.InServer)?.let { app.server(it.id) }; screen = Screen.World }
+                            Screen.World -> WorldScreen(app, app.worldForm, back)
                             Screen.Book -> BookScreen(app, back)
                         }
                     }
@@ -83,6 +87,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        app.googleBack(intent.data)
     }
 
     // a controller or a keyboard drives the world that's showing, if one is,
