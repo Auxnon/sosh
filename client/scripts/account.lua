@@ -25,7 +25,9 @@
 --   /friend @name, /accept @name, /unfriend @name, /friends
 --   /home                back to the server list
 --
--- The engine keeps nothing between runs, so the game signs in each time.
+-- The engine keeps nothing between runs, so the game signs in each time: on
+-- the web the page does it (client/web/signin.js, which remembers people),
+-- over our "auth" screen, and hands us the session (web_sign_in).
 
 Account = {}
 
@@ -105,6 +107,26 @@ function Account.signed_in(session)
 	PHX:connect()
 	APP.screen = "home"
 	APP.home_status = "signing in..."
+end
+
+-- Called by the page (soshCall): it signs people in, so our own form stays
+-- out of its way...
+function web_signin_here(on)
+	APP.page_signin = on == true
+end
+
+-- ...and this is who did.
+function web_sign_in(token, id, handle)
+	if type(token) ~= "string" or APP.url == nil or APP.screen ~= "auth" then
+		return
+	end
+	local user = {}
+	user.id = flr(id)
+	user.handle = handle
+	local session = {}
+	session.token = token
+	session.user = user
+	Account.signed_in(session)
 end
 
 function Account.sign_out()
@@ -292,6 +314,9 @@ function auth_screen()
 	PHX:update()
 	CAM.az = CAM.az + 0.0015
 	place_camera(0, 0, GROUND_Z)
+	if APP.page_signin then
+		return
+	end
 
 	local a = APP.auth
 	local fields = auth_fields(a.mode)
@@ -507,16 +532,37 @@ function home_screen()
 	end
 	local sx = x + PAD * 2
 	local top = y + 24
-	UI.text("servers", sx, top, C_DIM)
-	local rows = APP.servers or {}
-	local ry = top + LH + 2
-	local name_w = col_w - 44 - 34
-	local name_chars = flr(name_w / CH)
-	for i = 1, #rows do
-		local s = rows[i]
-		if ry + 14 > list_end then
-			break
+	UI.text("worlds", sx, top, C_DIM)
+	if UI.button("+ make your own", sx + 56, top - 4, 15 * CH + 10, 13) then
+		new_world_open()
+		return
+	end
+	local rows = home_servers()
+	local ry = top + LH + 4
+	-- a page at a time, if they don't fit
+	local fit_rows = flr((list_end - ry) / 15)
+	if fit_rows < 1 then
+		fit_rows = 1
+	end
+	local first = 1
+	if #rows > fit_rows then
+		local pages = math.ceil(#rows / fit_rows)
+		if APP.home_scroll >= pages then
+			APP.home_scroll = pages - 1
 		end
+		local px = sx + col_w - 48
+		if UI.button("<", px, top - 4, 20, 13) and APP.home_scroll > 0 then
+			APP.home_scroll = APP.home_scroll - 1
+		end
+		if UI.button(">", px + 24, top - 4, 20, 13) and APP.home_scroll < pages - 1 then
+			APP.home_scroll = APP.home_scroll + 1
+		end
+		first = APP.home_scroll * fit_rows + 1
+	end
+	local name_w = col_w - 44 - 50
+	local name_chars = flr(name_w / CH)
+	for i = first, math.min(#rows, first + fit_rows - 1) do
+		local s = rows[i]
 		local label = STATUS_LABELS[s.status or ""] or "join"
 		if s.status == nil and s.policy ~= "open" then
 			label = "ask"
@@ -528,6 +574,11 @@ function home_screen()
 		UI.text(name, sx, ry + 3, C_TEXT)
 		local count = tostring(s.members or 0)
 		UI.text(count, sx + name_w + 4, ry + 3, C_DIM)
+		-- ours: its settings
+		if s.role == "owner" and UI.button("*", sx + col_w - 64, ry, 13, 13) then
+			new_world_open(s)
+			return
+		end
 		if UI.button(label, sx + col_w - 48, ry, 44, 13) then
 			server_clicked(s)
 		end
@@ -588,6 +639,179 @@ function home_screen()
 		end
 		UI.text(status, sx, y + h - 12, C_DIM)
 	end
+end
+
+-- The worlds we're in (or asked into) first, then the rest, as listed.
+function home_servers()
+	local all = APP.servers or {}
+	local out = {}
+	for i = 1, #all do
+		if all[i].status ~= nil and all[i].status ~= "banned" then
+			table.insert(out, all[i])
+		end
+	end
+	for i = 1, #all do
+		if all[i].status == nil or all[i].status == "banned" then
+			table.insert(out, all[i])
+		end
+	end
+	return out
+end
+
+-- ---------------------------------------------------------------------------
+-- making a world of our own (Sosh.Servers.create)
+
+WORLD_POLICIES = { "open", "friends", "approval" }
+WORLD_POLICY_LABELS = {
+	open = "anyone",
+	friends = "friends",
+	approval = "by asking",
+}
+WORLD_KINDS = { "sea", "land" }
+WORLD_KIND_LABELS = { sea = "the sea", land = "wild land" }
+WORLD_WHY = {
+	too_many_worlds = "you've made as many worlds as you can",
+	world_full = "the grid is full for now",
+	invalid = "that name won't do",
+}
+
+-- `s`: one of ours whose settings to change, or nil for a new one.
+function new_world_open(s)
+	local n = {}
+	n.name = UI.field("", 32)
+	n.about = UI.field("", 200)
+	n.policy = 1
+	if s ~= nil then
+		n.id = s.id
+		n.name = UI.field(s.name, 32)
+		n.about = UI.field(s.description or "", 200)
+		for i = 1, #WORLD_POLICIES do
+			if WORLD_POLICIES[i] == s.policy then
+				n.policy = i
+			end
+		end
+	end
+	n.kind = 1
+	n.focus = 1
+	n.status = ""
+	n.busy = false
+	APP.new_world = n
+	APP.screen = "new_world"
+end
+
+-- A row of choices; which one's on after this frame.
+function choices(label, list, labels, on, x, y)
+	UI.text(label, x, y, C_DIM)
+	local cx = x
+	for i = 1, #list do
+		local text = labels[list[i]]
+		local w = UI.text_w(text) + 10
+		local tone = nil
+		if i == on then
+			tone = "on"
+		end
+		if UI.button(text, cx, y + LH + 2, w, 15, tone) then
+			on = i
+		end
+		cx = cx + w + 4
+	end
+	return on
+end
+
+function new_world_screen()
+	PHX:update()
+	CAM.az = CAM.az + 0.0015
+	place_camera(0, 0, GROUND_Z)
+	local n = APP.new_world
+	local w = math.min(320, gui.w - 16)
+	local h = 210
+	local x = flr((gui.w - w) / 2)
+	local y = flr((gui.h - h) / 2)
+	UI.panel(x, y, w, h)
+	local title = "make a world"
+	local go_label = "make it"
+	if n.id ~= nil then
+		title = "world settings"
+		go_label = "save"
+	end
+	UI.text(title, x + PAD * 3, y + PAD * 3, C_ACCENT)
+	local fx = x + PAD * 3
+	local fw = w - PAD * 6
+	local fy = y + 26
+	if UI.draw_field("name", n.name, fx, fy, fw, n.focus == 1) then
+		n.focus = 1
+	end
+	if UI.draw_field("what it's about (or nothing)", n.about, fx, fy + 36, fw, n.focus == 2) then
+		n.focus = 2
+	end
+	n.policy = choices("who can come in", WORLD_POLICIES, WORLD_POLICY_LABELS, n.policy, fx, fy + 74)
+	if n.id == nil then
+		n.kind = choices("under its islands", WORLD_KINDS, WORLD_KIND_LABELS, n.kind, fx, fy + 106)
+	end
+	if n.status ~= "" then
+		UI.text(n.status, fx, y + h - 40, C_BAD)
+	end
+	local by = y + h - PAD * 3 - 18
+	if UI.button("back", fx, by, 50, 18) then
+		APP.screen = "home"
+		return
+	end
+	local go = UI.button(go_label, x + w - PAD * 3 - 80, by, 80, 18, "go")
+	if key("tab", true) then
+		n.focus = 3 - n.focus
+	end
+	local f = n.name
+	if n.focus == 2 then
+		f = n.about
+	end
+	local res = UI.type_into(f)
+	if res == "enter" then
+		go = true
+	elseif res == "escape" then
+		APP.screen = "home"
+		return
+	end
+	if go and not n.busy then
+		new_world_make(n)
+	end
+end
+
+function new_world_make(n)
+	if USER == nil or not USER.joined then
+		n.status = "not connected"
+		return
+	end
+	local p = {}
+	p.name = U.trim(n.name.text)
+	p.description = U.trim(n.about.text)
+	p.policy = WORLD_POLICIES[n.policy]
+	local event = "server_create"
+	if n.id ~= nil then
+		event = "server_update"
+		p.id = n.id
+	else
+		p.kind = WORLD_KINDS[n.kind]
+	end
+	n.busy = true
+	n.status = ""
+	PHX:push(USER, event, p, function(status, r)
+		n.busy = false
+		if status == "ok" then
+			APP.screen = "home"
+			APP.home_scroll = 0
+			if n.id ~= nil then
+				APP.home_status = "saved"
+			else
+				APP.home_status = "made " .. r.server.name .. ": enter it whenever you like"
+			end
+			Account.refresh("servers")
+			return
+		end
+		n.status = "that didn't work"
+		if r ~= nil then
+			n.status = r.message or WORLD_WHY[r.reason or ""] or tostring(r.reason)
+		end
+	end)
 end
 
 function friend_rows(list, note, x, y, w, incoming)

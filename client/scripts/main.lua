@@ -133,6 +133,8 @@ function loop()
 		backdrop_screen()
 	elseif APP.screen == "home" then
 		home_screen()
+	elseif APP.screen == "new_world" then
+		new_world_screen()
 	elseif APP.screen == "creator" then
 		creator_screen()
 	else

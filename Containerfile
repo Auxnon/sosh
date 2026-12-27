@@ -40,8 +40,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && cargo build --release --bin chor
 COPY client /client
-RUN mkdir -p /static && cp web/dist/* /static/ \
- && cp /client/web/index.html /client/web/gamepad.js /client/web/recover.js /client/web/bridge.js /client/web/bridge-worker.js /client/web/play.js /static/ \
+COPY android/app/src/main/res/font /fonts
+RUN mkdir -p /static/fonts && cp web/dist/* /static/ && cp /fonts/*.ttf /static/fonts/ \
+ && cp /client/web/index.html /client/web/gamepad.js /client/web/recover.js /client/web/bridge.js /client/web/bridge-worker.js /client/web/play.js /client/web/signin.js /client/web/signin.css /static/ \
  && perl -0pi -e 's#^#import "/bridge-worker.js";\n# unless /bridge-worker/' /static/worker.js \
  && target/release/chor pack /client /static/game.game.png
 

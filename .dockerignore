@@ -1,6 +1,15 @@
 # Keep the build context small: only what the Containerfile copies.
 **/.git
-android
+android/*
+!android/app
+android/app/*
+!android/app/src
+android/app/src/*
+!android/app/src/main
+android/app/src/main/*
+!android/app/src/main/res
+android/app/src/main/res/*
+!android/app/src/main/res/font
 front
 archive*
 server/_build

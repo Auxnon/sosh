@@ -1,0 +1,80 @@
+/* The sign-in page: the apps' look (desktop/src/theme.rs, android Theme.kt)
+   in CSS. Fonts are the apps' own, copied to /fonts when the web client is
+   installed. */
+@font-face { font-family: "sosh"; font-weight: 500; src: url("/fonts/rounded_medium.ttf"); font-display: swap; }
+@font-face { font-family: "sosh"; font-weight: 700; src: url("/fonts/rounded_bold.ttf"); font-display: swap; }
+@font-face { font-family: "sosh"; font-weight: 800; src: url("/fonts/rounded_extrabold.ttf"); font-display: swap; }
+@font-face { font-family: "sosh tech"; src: url("/fonts/tech.ttf"); font-display: swap; }
+
+#signin {
+  --night: #241e4e; --grid: #2c2660; --edge: #1a1540; --panel-hi: #4d44a0;
+  --paper: #fff4d6; --paper-deep: #f0dfb4; --paper-edge: #c9a86a; --field: #fffbee;
+  --ink: #4a3b2a; --ink-dim: #6e5a40; --ink-faint: #8a7458; --link: #a35e00;
+  --good: #5dbb46; --good-edge: #2f7a22; --on-good: #16300c; --accent: #f7a531; --bad: #c2413a;
+  position: fixed; inset: 0; z-index: 30; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  font: 500 15px/1.35 "sosh", system-ui, sans-serif; color: var(--ink);
+  background-color: var(--night);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 26px 26px;
+  transition: opacity .25s;
+}
+#signin[hidden] { display: none; }
+#signin.leaving { opacity: 0; pointer-events: none; }
+#signin *, #signin *::before { box-sizing: border-box; }
+#signin [hidden] { display: none !important; }
+/* centred when there's room, scrolling from the top when there isn't */
+#signin::before, #signin::after { content: ""; margin: auto; }
+
+#signin .logo { width: 108px; height: 114px; flex: none; }
+#signin h1 { margin: 2px 0 0; font-size: 50px; line-height: 54px; font-weight: 800; color: var(--paper); }
+#signin .tag { margin: 0 0 20px; font: 10px/1.4 "sosh tech", monospace; letter-spacing: 2px; text-transform: uppercase; color: #c3bcf5; }
+
+#signin .card {
+  flex: none; width: 100%; max-width: 420px; padding: 22px 20px 14px;
+  background: var(--paper); border-radius: 28px; box-shadow: 0 5px 0 var(--edge);
+  display: flex; flex-direction: column; gap: 12px;
+}
+#signin h2 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 800; }
+#signin p { margin: 0; color: var(--ink-dim); }
+#signin label { display: block; font-size: 13px; font-weight: 700; color: var(--ink-dim); }
+#signin input {
+  display: block; width: 100%; height: 48px; margin-top: 4px; padding: 0 14px;
+  font: 500 16px "sosh", system-ui, sans-serif; color: var(--ink);
+  background: var(--field); border: 2px solid #e3cc98; border-radius: 16px; outline: none;
+}
+#signin input:focus { border-color: var(--accent); }
+#signin input.code { font-weight: 800; font-size: 22px; letter-spacing: 8px; }
+
+#signin button { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#signin .big {
+  position: relative; width: 100%; height: 50px; border: 0; border-radius: 14px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font-size: 16px; font-weight: 800; text-decoration: none;
+}
+#signin .go { background: var(--good); color: var(--on-good); box-shadow: 0 3px 0 var(--good-edge), inset 0 2px 0 rgba(255,255,255,.4); margin-top: 2px; }
+#signin .go:hover { background: #6ac653; }
+#signin .google { background: #fff; color: var(--ink); box-shadow: 0 3px 0 var(--paper-edge), inset 0 0 0 2px #e3cc98; }
+#signin .google:hover { background: var(--field); }
+#signin .big:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--good-edge); }
+#signin .google:active { box-shadow: 0 1px 0 var(--paper-edge), inset 0 0 0 2px #e3cc98; }
+#signin .big:disabled { opacity: .6; cursor: default; }
+#signin :is(.big, .link):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#signin .or { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-faint); }
+#signin .or::before, #signin .or::after { content: ""; flex: 1; height: 2px; border-radius: 1px; background: var(--paper-deep); }
+
+#signin .links { display: flex; justify-content: space-between; margin: -2px -8px 0; }
+#signin .link { padding: 10px 8px; border: 0; background: none; font-size: 14px; font-weight: 700; color: var(--link); }
+#signin .link:hover { text-decoration: underline; }
+#signin .note { font-weight: 700; }
+#signin .note.bad { color: var(--bad); }
+#signin .note.ok { color: var(--good-edge); }
+#signin .wait { color: #c3bcf5; }
+@media (max-height: 700px) {
+  #signin .logo { width: 72px; height: 76px; }
+  #signin h1 { font-size: 36px; line-height: 40px; }
+  #signin .tag { margin-bottom: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { #signin { transition: none; } }

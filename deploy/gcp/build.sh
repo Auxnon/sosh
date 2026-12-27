@@ -8,7 +8,7 @@ REF=HEAD; [ $# -eq 0 ] || [ "$1" = --async ] || { REF="$1"; shift; }
 ROOT="$(git rev-parse --show-toplevel)"
 SHA="$(git rev-parse --short "$REF^{commit}")"
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
-git -C "$ROOT" archive --format=tar.gz -o "$W/src.tgz" "$SHA" Containerfile .dockerignore client server
+git -C "$ROOT" archive --format=tar.gz -o "$W/src.tgz" "$SHA" Containerfile .dockerignore client server android/app/src/main/res/font
 gcloud builds submit "$W/src.tgz" --config cloudbuild.yaml "$@" \
   --gcs-source-staging-dir "gs://$PROJECT-build/source" \
   --service-account "projects/$PROJECT/serviceAccounts/sosh-build@$PROJECT.iam.gserviceaccount.com" \
