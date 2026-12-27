@@ -8,6 +8,7 @@ mod book;
 mod chat;
 mod drawer;
 mod pages;
+mod servers;
 
 use egui::{Align2, Area, CornerRadius, Frame, Id, Margin, Order, Rect, RichText, Ui, UiBuilder, pos2, vec2};
 
@@ -31,6 +32,7 @@ pub struct View {
     pub big_picture: Option<crate::models::Media>,
     pub friend_field: String,
     pub world_form: pages::WorldForm,
+    pub server_field: String,
     pub invite_field: String,
     /// The pocket being dragged.
     pub dragging: Option<usize>,
@@ -52,7 +54,7 @@ pub struct View {
 
 /// The server needs a newer app (`Sosh.Clients`): nothing else works until
 /// then, so this is all there is, with the way to the download.
-fn update(root: &mut Ui, st: &mut State, v: &mut View, full: Rect, u: &crate::state::Update) {
+fn update(root: &mut Ui, st: &mut State, full: Rect, u: &crate::state::Update) {
     let w = 440.0f32.min(full.width() - 32.0);
     let card = Rect::from_center_size(full.center(), vec2(w, 230.0));
     plastic(root.painter(), card, 28.0, PAPER, EDGE, 5.0, 0.0);
@@ -67,11 +69,7 @@ fn update(root: &mut Ui, st: &mut State, v: &mut View, full: Rect, u: &crate::st
             ui.ctx().open_url(egui::OpenUrl::new_tab(&u.download));
         }
         if ui.add(egui::Label::new(RichText::new("Use another server").font(font(BOLD, 13.0)).color(INK_LINK)).sense(egui::Sense::click())).clicked() {
-            st.update = None;
-            if st.me.is_some() {
-                st.logout();
-            }
-            v.auth.mode = auth::Mode::Server;
+            st.picking = true;
         }
     });
 }
@@ -88,8 +86,15 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View) {
     st.book.hover = false;
     theme::ground(root.painter(), full);
 
+    if st.picking {
+        servers::draw(root, st, v, full);
+        notice(&ctx, st);
+        return;
+    }
+
     if let Some(u) = st.update.clone() {
-        update(root, st, v, full, &u);
+        update(root, st, full, &u);
+        notice(&ctx, st);
         return;
     }
 

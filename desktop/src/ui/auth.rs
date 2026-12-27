@@ -16,7 +16,6 @@ pub enum Mode {
     Reset,
     /// After Google, for someone new.
     Handle,
-    Server,
 }
 
 #[derive(Default)]
@@ -26,7 +25,6 @@ pub struct Auth {
     pub handle: String,
     pub password: String,
     pub code: String,
-    pub server: Option<String>,
 }
 
 pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
@@ -40,12 +38,12 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
         }
         _ => {}
     }
-    if a.server.is_none() {
-        a.server = Some(st.server_url().to_owned());
+    // back from Google elsewhere, on a server we've left
+    if a.mode == Mode::Handle && st.google_new.is_none() {
+        a.mode = Mode::Login;
     }
     let w = 440.0f32.min(full.width() - 32.0);
     let card_h = match a.mode {
-        Mode::Server => 210.0,
         Mode::Register => 330.0,
         Mode::Login | Mode::Reset => 270.0,
         _ => 220.0,
@@ -71,20 +69,9 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
             Mode::Forgot => "Forgot your password",
             Mode::Reset => "Set a new password",
             Mode::Handle => "Pick a handle",
-            Mode::Server => "Server",
         };
         ui.label(RichText::new(title).font(font(EXTRA, 22.0)).color(INK));
         let full_w = ui.available_width();
-        if a.mode == Mode::Server {
-            let server = a.server.get_or_insert_with(String::new);
-            field(ui, "server address", server, false);
-            ui.label(RichText::new("Your own: http://localhost:4000").font(font(MEDIUM, 12.0)).color(INK_DIM));
-            if text_button(ui, "Use it", vec2(full_w, 48.0), Tone::Green).clicked() {
-                st.set_server(server);
-                a.mode = Mode::Login;
-            }
-            return;
-        }
         let mut submit = false;
         if a.mode == Mode::Handle {
             let email = st.google_new.as_ref().map(|g| g.email.clone()).unwrap_or_default();
@@ -113,7 +100,6 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
             Mode::Forgot => "Email me a code",
             Mode::Reset => "Set password",
             Mode::Handle => "Start playing",
-            Mode::Server => "",
         };
         if text_button(ui, label, vec2(full_w, 48.0), Tone::Green).clicked() || submit {
             let email = a.email.trim().to_owned();
@@ -125,7 +111,6 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
                 Mode::Forgot => st.forgot(&email, |st| st.auth_step = Some("reset")),
                 Mode::Reset => st.reset(&email, &a.code, &a.password),
                 Mode::Handle => st.google_handle(&a.handle),
-                Mode::Server => {}
             }
         }
         if google && paper_button(ui, "Continue with Google", vec2(full_w, 48.0)).clicked() {
@@ -158,7 +143,7 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
 
     // the server, under the card
     let server = st.server_url().split("://").nth(1).unwrap_or(st.server_url()).to_owned();
-    let label = format!("SERVER · {server}");
+    let label = format!("SERVER · {server} · CHANGE");
     let lw = root.painter().layout_no_wrap(label.clone(), font(TECH, 10.0), TEXT_DIM).size().x + 32.0;
     let br = Rect::from_center_size(pos2(full.center().x, card.bottom() + 40.0), vec2(lw, 40.0));
     root.scope_builder(UiBuilder::new().max_rect(br), |ui| {
@@ -166,7 +151,7 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View, full: Rect) {
             p.text(r.center(), Align2::CENTER_CENTER, &label, font(TECH, 10.0), on);
         });
         if r.clicked() {
-            v.auth.mode = Mode::Server;
+            st.picking = true;
         }
     });
 }

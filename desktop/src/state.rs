@@ -112,6 +112,12 @@ pub struct State {
     /// Back from Google and new here: a handle to pick (`auth_step` "handle").
     pub google_new: Option<GoogleNew>,
     google_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// Choosing which sosh server to be on (`ui::servers`), and asking one
+    /// whether it is one.
+    pub picking: bool,
+    pub checking: bool,
+    /// Counts server switches: work begun before one is dropped after it.
+    visit: u64,
     pub online: bool,
     pub servers: Vec<Server>,
     pub friends: Friends,
@@ -166,6 +172,9 @@ impl State {
             google_on: false,
             google_new: None,
             google_stop: None,
+            picking: false,
+            checking: false,
+            visit: 0,
             online: false,
             servers: Vec::new(),
             friends: Friends::default(),
@@ -194,32 +203,38 @@ impl State {
             update: None,
         };
         st.check_version();
-        if st.saved.token.is_some() {
-            st.restoring = true;
-            st.run(
-                |api| api.get("/me"),
-                |st, r| {
-                    st.restoring = false;
-                    match r {
-                        Ok(all) => {
-                            let t = st.saved.token.clone().unwrap_or_default();
-                            st.start_session(t, Me::from(&all["user"]));
-                            st.absorb(&all);
-                        }
-                        Err(e) => {
-                            if e.status == 401 {
-                                st.saved.token = None;
-                                st.saved.save();
-                                st.api.token = None;
-                            } else {
-                                st.notify("Can't reach the server.");
-                            }
+        st.restore();
+        st
+    }
+
+    /// Pick up the session we have on this server, if we do.
+    fn restore(&mut self) {
+        self.restoring = self.saved.token.is_some();
+        if !self.restoring {
+            return;
+        }
+        self.run(
+            |api| api.get("/me"),
+            |st, r| {
+                st.restoring = false;
+                match r {
+                    Ok(all) => {
+                        let t = st.saved.token.clone().unwrap_or_default();
+                        st.start_session(t, Me::from(&all["user"]));
+                        st.absorb(&all);
+                    }
+                    Err(e) => {
+                        if e.status == 401 {
+                            st.saved.token = None;
+                            st.saved.save();
+                            st.api.token = None;
+                        } else {
+                            st.notify("Can't reach the server.");
                         }
                     }
-                },
-            );
-        }
-        st
+                }
+            },
+        );
     }
 
     // -- plumbing
@@ -229,9 +244,13 @@ impl State {
         let api = self.api.clone();
         let tx = self.jobs_tx.clone();
         let wake = self.wake.clone();
+        let visit = self.visit;
         std::thread::spawn(move || {
             let r = call(&api);
             let _ = tx.send(Box::new(move |st: &mut State| {
+                if st.visit != visit {
+                    return;
+                }
                 if let Err(e) = &r {
                     st.refused(e);
                 }
@@ -273,9 +292,14 @@ impl State {
         let api = self.api.clone();
         let tx = self.jobs_tx.clone();
         let wake = self.wake.clone();
+        let visit = self.visit;
         std::thread::spawn(move || {
             let job = work(api);
-            let _ = tx.send(job);
+            let _ = tx.send(Box::new(move |st: &mut State| {
+                if st.visit == visit {
+                    job(st)
+                }
+            }));
             wake();
         });
     }
@@ -302,6 +326,11 @@ impl State {
         for i in got {
             self.inbound(i);
         }
+    }
+
+    /// The servers to pick from: name, address, signed in there.
+    pub fn server_list(&self) -> Vec<(String, String, bool)> {
+        self.saved.servers()
     }
 
     pub fn server_url(&self) -> &str {
@@ -400,19 +429,58 @@ impl State {
         self.play.focus = false;
     }
 
-    pub fn set_server(&mut self, url: &str) {
-        let u = url.trim().trim_end_matches('/').to_owned();
-        if u.is_empty() {
+    /// Go to another sosh server, once it's answered that it is one. Where
+    /// we're signed in already, straight in; our session here is kept for
+    /// coming back.
+    pub fn set_server(&mut self, typed: &str) {
+        let Some(u) = crate::store::address(typed) else {
+            self.notify("That isn't a server address.");
+            return;
+        };
+        if u == self.api.base {
+            self.picking = false;
             return;
         }
-        self.saved.server = Some(u.clone());
-        self.saved.save();
-        self.api = Api::new(&u, self.api.token.clone());
-        self.check_version();
-        // the game comes from the server: a new one may have it
-        if matches!(self.game, GameCart::Failed) {
-            self.game = GameCart::Wanted;
+        if std::mem::replace(&mut self.checking, true) {
+            return;
         }
+        self.spawn(move |_| {
+            let r = Api::new(&u, None).get("/client");
+            Box::new(move |st: &mut State| {
+                st.checking = false;
+                match r {
+                    // (one that needs a newer app says so once we're there)
+                    Ok(v) if v.get("ok").is_some() => st.switch(&u),
+                    Err(e) if e.reason == "update_required" => st.switch(&u),
+                    Err(e) if e.status == 0 => st.notify(&format!("Can't reach {u}.")),
+                    _ => st.notify(&format!("There's no sosh at {u}.")),
+                }
+            })
+        });
+    }
+
+    fn switch(&mut self, url: &str) {
+        if let Some(s) = self.google_stop.take() {
+            s.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.google_new = None;
+        self.auth_step = None;
+        // answers still on their way are the old server's
+        self.visit += 1;
+        self.saved.switch(url);
+        self.saved.save();
+        self.forget();
+        self.api = Api::new(url, self.saved.token.clone());
+        // its own pictures and its own build of the game
+        self.pics = Pics::default();
+        self.game = GameCart::Wanted;
+        self.world.status = None;
+        self.picking = false;
+        self.checking = false;
+        self.sharing = false;
+        self.loading_older = false;
+        self.check_version();
+        self.restore();
     }
 
     // -- signing in
@@ -545,11 +613,16 @@ impl State {
         if self.api.token.is_some() {
             self.run(|api| api.delete("/auth/session"), |_, _| {});
         }
-        self.socket = None;
-        self.chat_topic = None;
         self.saved.token = None;
         self.saved.save();
         self.api.token = None;
+        self.forget();
+    }
+
+    /// Whoever was signed in, off the screen.
+    fn forget(&mut self) {
+        self.socket = None;
+        self.chat_topic = None;
         self.me = None;
         self.place = None;
         self.world_server = None;
@@ -561,6 +634,8 @@ impl State {
         self.members.clear();
         self.friends = Friends::default();
         self.bag.clear();
+        self.wallet = 0;
+        self.held = None;
         self.screen = Screen::Chat;
     }
 

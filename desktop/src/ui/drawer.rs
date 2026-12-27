@@ -169,6 +169,11 @@ fn page_contents(ui: &mut Ui, st: &mut State, v: &mut View, page: Rect) {
                 if link(ui, "Sign out").clicked() {
                     st.logout();
                 }
+                let host = st.server_url().split("://").nth(1).unwrap_or("").to_owned();
+                if link(ui, "Switch").on_hover_text(format!("on {host}: go to another sosh server")).clicked() {
+                    st.picking = true;
+                    v.drawer_open = false;
+                }
                 let dot = if st.online { GOOD } else { BAD };
                 let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
                 ui.painter().circle_filled(r.center(), 4.0, dot);

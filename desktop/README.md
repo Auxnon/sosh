@@ -12,7 +12,9 @@ cd desktop && cargo run        # or a debug build
 ```
 
 It starts on https://sosh.makeavoy.com. The server button under the sign-in
-card changes it, e.g. to `http://localhost:4000` for `just serve`.
+card, or **Switch** in the drawer when signed in, changes it: to the test
+server, or an address like `localhost:4000` for `just serve`. Each server
+keeps its own session. The game itself is fetched from the server you're on.
 
 It builds Petrichor64 from GitHub at a pinned revision (`Cargo.toml`), for
 the engine's library mode (`petrichor64::Instance`). To try a local engine
