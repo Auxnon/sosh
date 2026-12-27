@@ -34,6 +34,8 @@ permissions:
 
 env:
   NAME: sosh
+  # no build records among the artifacts: download-artifact can't unpack them
+  DOCKER_BUILD_RECORD_UPLOAD: false
   # The engine the client is known to work with; keep in step with the
   # Containerfile's P64_REF and SILT_REF (the engine asks for silt-lua's main,
   # which moves on without it; each job pins it after checking the engine out).
@@ -609,6 +611,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: "{app-*,linux,windows,macos,android,server-*}"
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
