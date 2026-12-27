@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy · sosh</title>
+    <!-- served at /privacy (SoshWeb.PageController); keep it true when what's
+         stored, or who handles it, changes -->
+    <style>
+      @font-face { font-family: "sosh"; font-weight: 500; src: url("/fonts/rounded_medium.ttf"); font-display: swap; }
+      @font-face { font-family: "sosh"; font-weight: 800; src: url("/fonts/rounded_extrabold.ttf"); font-display: swap; }
+      body {
+        margin: 0; padding: 32px 16px 48px; color: #4a3b2a; background-color: #241e4e;
+        background-image: linear-gradient(#2c2660 1px, transparent 1px), linear-gradient(90deg, #2c2660 1px, transparent 1px);
+        background-size: 26px 26px; font: 500 16px/1.55 "sosh", system-ui, sans-serif;
+      }
+      main { max-width: 640px; margin: auto; padding: 28px 26px; background: #fff4d6; border-radius: 28px; box-shadow: 0 5px 0 #1a1540; }
+      h1, h2 { font-weight: 800; line-height: 1.2; }
+      h1 { margin: 0 0 4px; font-size: 28px; }
+      h2 { margin: 26px 0 6px; font-size: 19px; }
+      p, ul { margin: 0 0 10px; }
+      ul { padding-left: 22px; }
+      li { margin-bottom: 4px; }
+      a { color: #a35e00; font-weight: 800; }
+      .when { color: #6e5a40; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Privacy</h1>
+      <p class="when">Last changed 27 December 2026</p>
+      <p>
+        sosh is a small place to hang out on islands in the sky. We keep what it needs to work, and nothing is sold,
+        used for ads, or used to track you elsewhere.
+      </p>
+
+      <h2>What we keep</h2>
+      <ul>
+        <li><b>Your account:</b> your email address, your handle, how your character looks, and your password in a scrambled (hashed) form we can't read.</li>
+        <li><b>What you do in sosh:</b> your friends, the worlds you're in, your messages and direct messages, pictures and games you share, what's in your bag, and what you build.</li>
+        <li><b>Staying signed in:</b> a record of each sign-in. On the web it's one cookie, used only for that.</li>
+      </ul>
+      <p>Your internet address is used briefly to stop people guessing passwords.</p>
+
+      <h2>If you sign in with Google</h2>
+      <p>
+        We ask Google only for your email address and the ID it gives your account. We keep both and use them only to
+        sign you in. We can't see your Google password, contacts, files or anything else, and we don't share what
+        Google tells us with anyone, other than storing it with the hosting company below.
+      </p>
+
+      <h2>Who sees it</h2>
+      <ul>
+        <li><b>Other people in sosh</b> see your handle, your character and what you post or build, but never your email address.</li>
+        <li><b>Direct messages</b> are shown only to the two of you. They aren't end-to-end encrypted, so whoever runs the server could technically read them.</li>
+        <li><b>Google Cloud</b> hosts the server and its backups, in the United States.</li>
+        <li><b>Mailgun</b> delivers our emails: sign-up and password codes.</li>
+      </ul>
+      <p>
+        When a message has a link to a site like YouTube, our server asks that site for a preview. It isn't told who
+        you are.
+      </p>
+
+      <h2>How long, and getting it deleted</h2>
+      <p>
+        We keep your account until you ask us to delete it. Write to us from your account's email address and we'll
+        delete it, along with your sign-ins, friends, direct messages and shared pictures. Messages in a world's chat
+        stay, without your name, unless you ask for those to go too. Backups are gone after 30 days. You can ask for a
+        copy of your data the same way.
+      </p>
+
+      <h2>Asking us</h2>
+      <p><a href="mailto:makeavoy@gmail.com">makeavoy@gmail.com</a></p>
+      <p>If this page changes in a way that matters, we'll say so in sosh.</p>
+      <p><a href="/">Back to sosh</a></p>
+    </main>
+  </body>
+</html>

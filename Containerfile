@@ -42,7 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY client /client
 COPY android/app/src/main/res/font /fonts
 RUN mkdir -p /static/fonts && cp web/dist/* /static/ && cp /fonts/*.ttf /static/fonts/ \
- && cp /client/web/index.html /client/web/gamepad.js /client/web/recover.js /client/web/bridge.js /client/web/bridge-worker.js /client/web/play.js /client/web/signin.js /client/web/signin.css /static/ \
+ && cp /client/web/index.html /client/web/gamepad.js /client/web/recover.js /client/web/bridge.js /client/web/bridge-worker.js /client/web/play.js /client/web/signin.js /client/web/signin.css /client/web/privacy.html /static/ \
  && perl -0pi -e 's#^#import "/bridge-worker.js";\n# unless /bridge-worker/' /static/worker.js \
  && target/release/chor pack /client /static/game.game.png
 

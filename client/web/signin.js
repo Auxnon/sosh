@@ -74,7 +74,8 @@
         Continue with Google
       </button>
       <div class="links"></div>
-    </form>`;
+    </form>
+    <a class="privacy" href="/privacy">Privacy</a>`;
   document.body.appendChild(el);
   const $ = (s) => el.querySelector(s);
   const card = $(".card");
