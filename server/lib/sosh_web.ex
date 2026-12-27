@@ -26,7 +26,7 @@ defmodule SoshWeb do
       ~w(assets fonts images favicon.ico robots.txt models
          Petrichor64.js Petrichor64_bg.wasm petrichor64-element.js worker.js
          synth-worklet.js worklet-polyfill.js petrichor_synth.js petrichor_synth_bg.wasm
-         gamepad.js recover.js latency.js bridge.js bridge-worker.js play.js game.game.png)
+         gamepad.js recover.js latency.js bridge.js bridge-worker.js signin.js signin.css play.js game.game.png)
 
   def router do
     quote do

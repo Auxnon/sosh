@@ -135,7 +135,7 @@ defmodule Sosh.Accounts do
 
         user ->
           cond do
-            not Universe.verify_password(password, user.hashed_password) ->
+            not password?(user, password) ->
               {:error, :bad_login}
 
             require_confirmation?() and user.confirmed_at == nil ->
@@ -150,6 +150,69 @@ defmodule Sosh.Accounts do
   end
 
   def login(_, _, _), do: {:error, :bad_login}
+
+  # someone who came by Google may have none
+  defp password?(%User{hashed_password: nil}, password) do
+    Universe.no_user_verify(password)
+    false
+  end
+
+  defp password?(user, password), do: Universe.verify_password(password, user.hashed_password)
+
+  @doc """
+  Sign in someone Google vouches for (`Sosh.Accounts.Google.profile/3`):
+  `{:ok, user, token}`, or `{:new, suggested_handle}` if they've no account
+  and `handle` is nil: ask them for one.
+
+  An account with the same address is theirs, if Google runs the address;
+  otherwise it may have changed hands since they told Google, so they're to
+  sign in with its password (`:email_in_use`). An account nobody ever
+  confirmed may have been made by anyone, so its password goes.
+  """
+  def google_login(%{sub: sub, email: email} = who, handle, caller \\ "local") do
+    with :ok <- RateLimit.hit({:login_from, caller}, 50, @window) do
+      by_email = get_by_email(email)
+
+      cond do
+        user = Repo.get_by(User, google_sub: sub) ->
+          {:ok, user, new_session(user)}
+
+        by_email != nil and (not who.owns_email or by_email.google_sub != nil) ->
+          {:error, :email_in_use}
+
+        by_email != nil ->
+          {:ok, user} = Repo.transaction(fn -> link_google(by_email, sub) end)
+          {:ok, user, new_session(user)}
+
+        not is_binary(handle) ->
+          {:new, suggest_handle(email)}
+
+        true ->
+          cs = User.google_changeset(%User{}, %{email: email, handle: handle, google_sub: sub})
+          with {:ok, user} <- Repo.insert(cs), do: {:ok, user, new_session(user)}
+      end
+    end
+  end
+
+  defp link_google(%User{confirmed_at: nil} = user, sub) do
+    Repo.delete_all(from t in UserToken, where: t.user_id == ^user.id)
+
+    user
+    |> Ecto.Changeset.change(google_sub: sub, hashed_password: nil, confirmed_at: DateTime.utc_now(:second))
+    |> Repo.update!()
+  end
+
+  defp link_google(user, sub), do: user |> Ecto.Changeset.change(google_sub: sub) |> Repo.update!()
+
+  # From their address, and free.
+  defp suggest_handle(email) do
+    base = email |> String.split("@") |> hd() |> String.replace(~r/[^A-Za-z0-9_]/, "") |> String.slice(0, 12)
+    base = if String.length(base) < 3, do: "islander", else: base
+
+    Stream.concat([base], Stream.repeatedly(fn -> base <> Integer.to_string(Enum.random(10..9999)) end))
+    |> Enum.take(20)
+    |> Enum.find("", &(get_by_handle(&1) == nil))
+  end
 
   @doc "A new session token for `user`, as given to the client (url-safe base64)."
   def new_session(%User{id: id}) do
@@ -245,7 +308,7 @@ defmodule Sosh.Accounts do
 
   @doc "Change the password, knowing the current one. Signs out other sessions."
   def change_password(%User{} = user, current, new, keep_token) do
-    if Universe.verify_password(current, user.hashed_password) do
+    if password?(user, current) do
       cs = User.password_changeset(user, %{password: new})
 
       with {:ok, cs} <- hash_into(cs) do

@@ -10,6 +10,8 @@ config :sosh, SoshWeb.Endpoint, cache_static_manifest: "priv/static/cache_manife
 # Configures Swoosh API Client
 config :swoosh, api_client: Swoosh.ApiClient.Finch, finch_name: Sosh.Finch
 
+config :sosh, :secure_cookies, true
+
 # Disable Swoosh Local Memory Storage
 config :swoosh, local: false
 

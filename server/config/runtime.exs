@@ -85,6 +85,11 @@ if config_env() == :prod do
     http: [ip: ip, port: port],
     secret_key_base: secret_key_base
 
+  # "Continue with Google" shows once these are set (deploy/README.md)
+  config :sosh, Sosh.Accounts.Google,
+    client_id: System.get_env("GOOGLE_CLIENT_ID"),
+    client_secret: System.get_env("GOOGLE_CLIENT_SECRET")
+
   # How many worlds people may make: each, and all together (every one takes
   # some of the server's memory)
   config :sosh, Sosh.Servers,

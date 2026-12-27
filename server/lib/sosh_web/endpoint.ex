@@ -8,7 +8,11 @@ defmodule SoshWeb.Endpoint do
     store: :cookie,
     key: "_sosh_key",
     signing_salt: "z0+SC4PA",
-    same_site: "Lax"
+    same_site: "Lax",
+    # as long as a session lasts (Sosh.Accounts)
+    max_age: 60 * 86_400,
+    # (the proxy in front speaks https, not us, so Plug can't tell)
+    secure: Application.compile_env(:sosh, :secure_cookies, false)
   ]
 
   # socket "/live", Phoenix.LiveView.Socket,

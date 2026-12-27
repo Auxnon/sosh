@@ -12,9 +12,9 @@ defmodule SoshWeb.PlayController do
       worker.js with the same fence) is held to it too.
     * play.js takes `WebSocket` away before the engine starts, so a
       cart's `conn` fails at once rather than at the policy.
-    * sosh keeps no session in the browser (the game signs in each time,
-      the app passes its token only to its own world view), so there's
-      nothing on this origin to borrow.
+    * the web page's session is in an `HttpOnly` cookie, and the one place
+      that reads it back (`/web/session`, `SoshWeb.WebSessionController`)
+      is past the policy like the rest of the server.
 
   The game's page (client/web/bridge.js) shows it in a sandboxed frame
   over its chat; the Android app opens it in a web view of its own.

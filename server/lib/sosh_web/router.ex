@@ -10,6 +10,12 @@ defmodule SoshWeb.Router do
     plug :put_secure_browser_headers
   end
 
+  # the web page's own requests: just the session cookie
+  pipeline :web do
+    plug :fetch_session
+    plug :put_secure_browser_headers
+  end
+
   pipeline :api do
     plug :accepts, ["json"]
     plug SoshWeb.Api.ClientPlug
@@ -36,6 +42,27 @@ defmodule SoshWeb.Router do
     post "/auth/login", AuthController, :login
     post "/auth/forgot", AuthController, :forgot
     post "/auth/reset", AuthController, :reset
+  end
+
+  # Signing in with Google (SoshWeb.GoogleController): how to begin and
+  # finish, as part of the API, and the browser's part between
+  scope "/api", SoshWeb do
+    pipe_through :api
+    get "/auth/options", GoogleController, :options
+    post "/auth/google", GoogleController, :finish
+  end
+
+  scope "/auth", SoshWeb do
+    pipe_through :web
+    get "/google", GoogleController, :start
+    get "/google/callback", GoogleController, :callback
+  end
+
+  scope "/web", SoshWeb do
+    pipe_through :web
+    get "/session", WebSessionController, :show
+    post "/session", WebSessionController, :create
+    delete "/session", WebSessionController, :delete
   end
 
   scope "/api", SoshWeb.Api do

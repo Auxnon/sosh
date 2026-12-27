@@ -8,6 +8,7 @@ defmodule Sosh.Accounts.User do
     field :handle, :string
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
+    field :google_sub, :string
     field :confirmed_at, :utc_datetime
     field :character, :map, default: %{}
 
@@ -31,6 +32,19 @@ defmodule Sosh.Accounts.User do
     |> validate_password()
     |> unique_constraint(:email, name: :users_email_index)
     |> unique_constraint(:handle, name: :users_handle_index)
+  end
+
+  @doc "Someone new, by way of Google: no password, and their address is known good."
+  def google_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:email, :handle, :google_sub])
+    |> validate_required([:email, :handle, :google_sub])
+    |> update_change(:handle, &String.trim/1)
+    |> validate_format(:handle, @handle, message: "is 3-16 letters, digits or underscores")
+    |> put_change(:confirmed_at, DateTime.utc_now(:second))
+    |> unique_constraint(:email, name: :users_email_index)
+    |> unique_constraint(:handle, name: :users_handle_index)
+    |> unique_constraint(:google_sub, name: :users_google_sub_index)
   end
 
   def password_changeset(user, attrs) do

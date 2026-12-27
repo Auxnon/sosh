@@ -21,6 +21,7 @@ defmodule SoshWeb.Api.Json do
     bad_media: 415,
     bad_ticket: 403,
     expired: 403,
+    email_in_use: 409,
     too_many_worlds: 409,
     world_full: 409
   }
