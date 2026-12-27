@@ -32,7 +32,7 @@ android {
                 storeFile = file(releaseKeystore)
                 storePassword = System.getenv("SOSH_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("SOSH_KEY_ALIAS")
-                keyPassword = System.getenv("SOSH_KEY_PASSWORD") ?: System.getenv("SOSH_KEYSTORE_PASSWORD")
+                keyPassword = System.getenv("SOSH_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: System.getenv("SOSH_KEYSTORE_PASSWORD")
             }
         }
     }
