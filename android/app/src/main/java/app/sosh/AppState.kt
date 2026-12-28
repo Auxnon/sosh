@@ -184,6 +184,19 @@ class AppState(context: Context, private val app: CoroutineScope) {
 
     /** Choosing which sosh server to be on (`ServerScreen`), and asking one whether it is one. */
     var picking by mutableStateOf(false)
+
+    /** Counts the world's starts: a new number is a new world view. */
+    var worldRun by mutableStateOf(0)
+        private set
+    /** The world's page died (Android took its process): it can be restarted. */
+    var worldStopped by mutableStateOf(false)
+
+    fun restartWorld() {
+        GameLog.add("restarting the world")
+        worldStopped = false
+        worldRun++
+    }
+
     var checking by mutableStateOf(false)
         private set
 
@@ -242,6 +255,8 @@ class AppState(context: Context, private val app: CoroutineScope) {
         googleNew = null
         store.googleVerifier = null
         worldForm = null
+        worldStopped = false
+        GameLog.add("going to $url")
         loadingOlder = false
         sharing = false
         serverUrl = url
@@ -411,7 +426,10 @@ class AppState(context: Context, private val app: CoroutineScope) {
     private fun connect() {
         socket?.disconnect()
         val s = PhoenixSocket(socketUrl() + "&token=" + token)
-        s.onState = { online = it }
+        s.onState = {
+            if (online != it) GameLog.add(if (it) "connected" else "connection lost", bad = !it)
+            online = it
+        }
         socket = s
         val u = s.channel("user:${me!!.id}")
         u.onJoin = { absorb(it) }

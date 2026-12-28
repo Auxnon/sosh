@@ -36,6 +36,7 @@ import app.sosh.ui.CreatorScreen
 import app.sosh.ui.ExploreScreen
 import app.sosh.ui.FriendsScreen
 import app.sosh.ui.Gamepad
+import app.sosh.ui.LogScreen
 import app.sosh.ui.MembersScreen
 import app.sosh.ui.WorldScreen
 import app.sosh.ui.Screen
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
                             Screen.Members -> MembersScreen(app, back) { app.worldForm = (app.place as? Place.InServer)?.let { app.server(it.id) }; screen = Screen.World }
                             Screen.World -> WorldScreen(app, app.worldForm, back)
                             Screen.Book -> BookScreen(app, back)
+                            Screen.Log -> LogScreen(app, back)
                         }
                     }
                     app.notice?.let { n ->

@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -113,7 +115,7 @@ import app.sosh.data.Message
 import app.sosh.data.Server
 import kotlinx.coroutines.launch
 
-enum class Screen { Chat, Explore, Friends, Bag, Creator, Members, World, Book }
+enum class Screen { Chat, Explore, Friends, Bag, Creator, Members, World, Book, Log }
 
 /**
  * The app once signed in: a drawer with the server rail (Discord style),
@@ -188,7 +190,10 @@ private fun PlaceView(
                     }
                     is Place.InServer -> {
                         ServerView(app, p.id, drag, Modifier.weight(1f))
-                        Tray(app, drag, panes = !WindowInsets.isImeVisible, onGift)
+                        // (a real keyboard's little toolbar is an "ime" as well, and
+                        // no reason to hide the way between chat and world)
+                        val typing = WindowInsets.ime.getBottom(LocalDensity.current) > with(LocalDensity.current) { 120.dp.toPx() }
+                        Tray(app, drag, panes = !typing, onGift)
                     }
                     is Place.WithPerson -> {
                         Messages(app, drag, Modifier.weight(1f))
@@ -255,6 +260,7 @@ private fun ServerView(app: AppState, serverId: Long, drag: PocketDrag, modifier
         val w = maxWidth
         val h = maxHeight
         val wide = w > h
+        val whole = if (wide) constraints.maxWidth else constraints.maxHeight
         val target = when (app.pane) {
             Pane.Chat -> 0f
             Pane.Both -> if (wide) 0.6f else 0.5f
@@ -263,15 +269,37 @@ private fun ServerView(app: AppState, serverId: Long, drag: PocketDrag, modifier
         val share by animateFloatAsState(target, label = "world")
         val frame = RoundedCornerShape(24.dp)
         val shown = share > 0.01f
+        // The world is laid out at the size it's going to (or, on its way
+        // out, had) and its frame slides over it. Squeezed along with the
+        // frame it would be a sliver at the end, which breaks the engine for
+        // good, and start its picture again at every step.
+        var had by remember(serverId) { mutableStateOf(0f) }
+        LaunchedEffect(target, share == target) { if (share == target && target > 0f) had = target }
+        val fit = if (share == target && target > 0f) target else maxOf(had, target)
         val gap = with(LocalDensity.current) { if (shown && share < 0.99f) 10.dp.roundToPx() else 0 }
         // One layout whichever way round, so turning the phone or opening the
         // keyboard only resizes the world: in a Row/Column swap its web view
         // would be made again, and the game would load and sign in again.
         Layout(
             content = {
-                Box((if (shown) Modifier.clip(frame).border(3.dp, Edge, frame) else Modifier).then(if (shown) Modifier.worldTarget(drag) else Modifier)) {
-                    if (started) {
-                        key(serverId) { WorldPane(app, serverId, app.pane != Pane.Chat, book, Modifier.fillMaxSize()) }
+                Box((if (shown) Modifier.clip(frame).border(3.dp, Edge, frame) else Modifier.clipToBounds()).then(if (shown) Modifier.worldTarget(drag) else Modifier)) {
+                    if (started && app.worldStopped) {
+                        if (shown) Column(
+                            Modifier.fillMaxSize().background(Night).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text("The world stopped.", color = TextMain, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                            PlasticButton({ app.restartWorld() }, tone = Tone.Green) { Text("Start it again", fontWeight = FontWeight.ExtraBold) }
+                        }
+                    } else if (started) {
+                        key(serverId, app.worldRun) {
+                            WorldPane(app, serverId, app.pane != Pane.Chat, shown, book, Modifier.layout { m, c ->
+                                val along = (whole * fit).roundToInt().coerceAtLeast(1)
+                                val p = m.measure(if (wide) Constraints.fixed(along, c.maxHeight) else Constraints.fixed(c.maxWidth, along))
+                                layout(c.maxWidth, c.maxHeight) { p.place(0, 0) }
+                            })
+                        }
                         if (shown) {
                             if (app.pane == Pane.World && share == 1f && !pockets) {
                                 Overlay(app, Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 10.dp, end = 76.dp))
@@ -465,23 +493,40 @@ private fun Drawer(app: AppState, go: (Screen) -> Unit, close: () -> Unit) {
                 }
                 Spacer(Modifier.weight(1f))
             }
-            if (me != null) {
-                Row(
-                    Modifier.fillMaxWidth().drawBehind {
-                        drawLine(
-                            Color(0xFFE3CC98), Offset(0f, 0f), Offset(size.width, 0f), 2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)),
-                        )
-                    }.padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(me.handle, color = handleInk(me.handle), fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                    TextButton({ app.nextLook() }) { Text("screen: ${app.look.label}", color = InkLink, fontWeight = FontWeight.Bold) }
-                    TextButton({ app.picking = true }) { Text("Switch", color = InkLink, fontWeight = FontWeight.Bold) }
-                    TextButton({ app.logout() }) { Text("Sign out", color = InkLink, fontWeight = FontWeight.Bold) }
-                }
-            }
+            if (me != null) DrawerFoot(me.handle, app.look, { app.picking = true }, { app.nextLook() }, { go(Screen.Log) }) { app.logout() }
         }
+    }
+}
+
+/** You, and what's yours to change about the app; the links go on to another line where they don't fit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DrawerFoot(handle: String, look: Look, servers: () -> Unit, nextLook: () -> Unit, log: () -> Unit, signOut: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().drawBehind {
+            drawLine(
+                Color(0xFFE3CC98), Offset(0f, 0f), Offset(size.width, 0f), 2.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)),
+            )
+        }.padding(top = 10.dp, bottom = 6.dp),
+    ) {
+        Text(
+            handle, Modifier.padding(horizontal = 18.dp), color = handleInk(handle),
+            fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        FlowRow(Modifier.padding(horizontal = 6.dp)) {
+            FootLink("Switch server", servers)
+            FootLink("Sign out", signOut)
+            FootLink("Retro look: ${look.label}", nextLook)
+            FootLink("Log", log)
+        }
+    }
+}
+
+@Composable
+private fun FootLink(text: String, onClick: () -> Unit) {
+    TextButton(onClick, contentPadding = PaddingValues(horizontal = 12.dp)) {
+        Text(text, color = InkLink, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

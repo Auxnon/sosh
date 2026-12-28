@@ -19,11 +19,11 @@ import kotlin.math.roundToInt
  * (0 for all of them) with an ordered dither between.
  */
 enum class Look(val label: String, val lines: Int, val levels: Float) {
-    Clean("clean", 0, 0f),
+    Clean("off", 0, 0f),
     // an early-2000s console: 480 lines, smooth
-    Sharp("480", 480, 0f),
+    Sharp("soft", 480, 0f),
     // the decade before: 320 lines, 15-bit colour dithered
-    Soft("320", 320, 31f),
+    Soft("chunky", 320, 31f),
 }
 
 // Downsample to cells (four taps a cell, so thin strokes don't vanish), then

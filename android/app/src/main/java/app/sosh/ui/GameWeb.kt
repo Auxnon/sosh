@@ -5,9 +5,13 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import app.sosh.GameLog
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -65,7 +70,7 @@ class SoshHost(private val onBook: (Boolean) -> Unit) {
  * `intent:` URL), since pages in it can reach `SoshHost`.
  */
 @SuppressLint("SetJavaScriptEnabled")
-fun gameWebView(ctx: Context, base: String, marks: String, host: SoshHost?, onLoaded: () -> Unit): WebView =
+fun gameWebView(ctx: Context, base: String, marks: String, host: SoshHost?, onLoaded: () -> Unit, onDied: () -> Unit = {}): WebView =
     WebView(ctx).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         settings.javaScriptEnabled = true
@@ -80,8 +85,26 @@ fun gameWebView(ctx: Context, base: String, marks: String, host: SoshHost?, onLo
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) = onLoaded()
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !ours(request.url)
+            // its process crashed, or Android took it for the memory: without
+            // this the whole app would go with it
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                GameLog.add(if (detail.didCrash()) "the world's process crashed" else "Android stopped the world for its memory", bad = true)
+                onDied()
+                return true
+            }
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) =
+                GameLog.add("couldn't load ${request.url.path}: ${error.description}", bad = true)
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) =
+                GameLog.add("couldn't load ${request.url.path}: ${response.statusCode}", bad = true)
         }
-        webChromeClient = WebChromeClient()
+        webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                val text = m.message()
+                // (the engine lists every file of the game as it unpacks it)
+                if (!text.startsWith("~")) GameLog.add(text, bad = m.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                return false
+            }
+        }
         if (host != null) addJavascriptInterface(host, "SoshHost")
         loadUrl("$base/")
     }

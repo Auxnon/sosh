@@ -5,6 +5,7 @@ import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,10 @@ import org.json.JSONObject
  * client/web/bridge.js): `book` says so, and the search field sits over it.
  *
  * It stays loaded while it's slid away (`shown` false), only paused, so
- * sliding it back is instant.
+ * sliding it back is instant; once it's all the way out (`visible` false)
+ * the view is hidden, or its last picture would stay over the chat. It's
+ * never squeezed on the way (`ServerView`): the engine doesn't survive being
+ * a sliver.
  *
  * Its touches are its own: the drawer around it never takes a drag that
  * starts on the world. And the engine is nudged to read its size again once
@@ -63,7 +67,7 @@ import org.json.JSONObject
  */
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
-fun WorldPane(app: AppState, serverId: Long, shown: Boolean, book: BookState, modifier: Modifier = Modifier) {
+fun WorldPane(app: AppState, serverId: Long, shown: Boolean, visible: Boolean, book: BookState, modifier: Modifier = Modifier) {
     val token = app.token ?: return
     var web by remember { mutableStateOf<WebView?>(null) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -121,7 +125,7 @@ fun WorldPane(app: AppState, serverId: Long, shown: Boolean, book: BookState, mo
     Box(modifier.keepsTouches()) {
     AndroidView(
         factory = { ctx ->
-            gameWebView(ctx, app.serverUrl, "sosh-token/$token sosh-enter/$serverId", SoshHost { book.open = it }, { loaded++ }).apply {
+            gameWebView(ctx, app.serverUrl, "sosh-token/$token sosh-enter/$serverId", SoshHost { book.open = it }, { loaded++ }, { app.worldStopped = true }).apply {
                 // a drag on the world is the world's (turning the camera):
                 // this holds off Android views around us; keepsTouches holds
                 // off Compose's own gestures (the drawer's swipe)
@@ -133,6 +137,7 @@ fun WorldPane(app: AppState, serverId: Long, shown: Boolean, book: BookState, mo
                 book.web = this
             }
         },
+        update = { it.visibility = if (visible) View.VISIBLE else View.INVISIBLE },
         modifier = Modifier.fillMaxSize().onSizeChanged { size = it },
     )
     if (!ready) {

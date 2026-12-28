@@ -28,6 +28,11 @@
         position: fixed;
         inset: 0;
         display: block;
+        /* never a sliver, however the window is squeezed: the engine's gui
+           keeps the window's shape, so at a pixel wide or high it asks for a
+           texture past the GPU's limit and never draws right again */
+        min-width: 200px;
+        min-height: 200px;
       }
       canvas {
         image-rendering: pixelated; /* keep the low-res console look crisp */

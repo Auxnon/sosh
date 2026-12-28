@@ -144,7 +144,15 @@ function loop()
 	send_camera()
 end
 
-function draw() end
+-- The engine calls this when the window changes size, which stretches or
+-- wipes the sky: paint it again.
+function draw()
+	if APP ~= nil and Wild.on then
+		sky:rect(0, 0, sky.w, sky.h, MIST)
+	else
+		world_sky()
+	end
+end
 
 -- Tell our other clients (the app's pockets) when the item in hand changes
 -- here; what they choose comes back as `hold` (account.lua).
