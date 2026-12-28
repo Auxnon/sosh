@@ -71,7 +71,8 @@
 #signin .note { font-weight: 700; }
 #signin .note.bad { color: var(--bad); }
 #signin .note.ok { color: var(--good-edge); }
-#signin .privacy { flex: none; margin-top: 20px; font-size: 13px; color: #c3bcf5; }
+#signin .foot { flex: none; margin-top: 20px; font-size: 13px; color: #c3bcf5; }
+#signin .foot a { color: inherit; }
 #signin .wait { color: #c3bcf5; }
 @media (max-height: 700px) {
   #signin .logo { width: 72px; height: 76px; }

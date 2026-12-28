@@ -17,6 +17,11 @@ defmodule SoshWeb.PageController do
     html(conn, File.read!(Application.app_dir(:sosh, "priv/static/privacy.html")))
   end
 
+  # client/web/download.html: the apps, from the newest GitHub release
+  def download(conn, _params) do
+    html(conn, File.read!(Application.app_dir(:sosh, "priv/static/download.html")))
+  end
+
   def api_hello(conn, _params) do
     json(conn, %{message: "Hello from Phoenix!"})
   end

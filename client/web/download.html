@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Get the app · sosh</title>
+    <meta name="description" content="sosh for Android, Windows, Mac and Linux." />
+    <!-- served at /download (SoshWeb.PageController). The links go to the
+         newest GitHub release; the script below makes each one the file
+         itself, by the names .github/workflows/release.yml gives them -->
+    <style>
+      @font-face { font-family: "sosh"; font-weight: 500; src: url("/fonts/rounded_medium.ttf"); font-display: swap; }
+      @font-face { font-family: "sosh"; font-weight: 800; src: url("/fonts/rounded_extrabold.ttf"); font-display: swap; }
+      body {
+        margin: 0; padding: 32px 16px 48px; color: #4a3b2a; background-color: #241e4e;
+        background-image: linear-gradient(#2c2660 1px, transparent 1px), linear-gradient(90deg, #2c2660 1px, transparent 1px);
+        background-size: 26px 26px; font: 500 16px/1.5 "sosh", system-ui, sans-serif;
+      }
+      main { max-width: 480px; margin: auto; padding: 28px 24px; background: #fff4d6; border-radius: 28px; box-shadow: 0 5px 0 #1a1540; }
+      h1 { margin: 0 0 4px; font-size: 28px; font-weight: 800; line-height: 1.2; }
+      p { margin: 0 0 14px; }
+      a { color: #a35e00; font-weight: 800; }
+      .dim { color: #6e5a40; font-size: 14px; }
+      .apps { display: flex; flex-direction: column; gap: 12px; margin: 18px 0; padding: 0; list-style: none; }
+      .apps a {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-radius: 14px;
+        color: #4a3b2a; text-decoration: none; background: #fffbee; box-shadow: 0 3px 0 #c9a86a, inset 0 0 0 2px #e3cc98;
+      }
+      .apps a:hover { background: #fff; }
+      .apps .yours a { color: #16300c; background: #5dbb46; box-shadow: 0 3px 0 #2f7a22, inset 0 2px 0 rgba(255, 255, 255, .4); }
+      .apps .yours a:hover { background: #6ac653; }
+      .apps a:active { transform: translateY(2px); }
+      .apps a:focus-visible { outline: 3px solid #f7a531; outline-offset: 2px; }
+      .apps b { display: block; font-size: 17px; font-weight: 800; }
+      .apps small { font-size: 13px; font-weight: 500; }
+      .apps .size { flex: none; }
+      details { margin: 0 0 14px; }
+      summary { cursor: pointer; font-weight: 800; }
+      details p { margin: 8px 0 0; font-size: 15px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Get the app</h1>
+      <p>Chat, friends and the islands in one place. It's the same sosh as in your browser, with the same account.</p>
+      <ul class="apps">
+        <li data-for="android"><a href="https://github.com/Auxnon/sosh/releases/latest"><span><b>Android</b><small>phones and tablets</small></span><small class="size"></small></a></li>
+        <li data-for="windows"><a href="https://github.com/Auxnon/sosh/releases/latest"><span><b>Windows</b><small>64-bit</small></span><small class="size"></small></a></li>
+        <li data-for="mac"><a href="https://github.com/Auxnon/sosh/releases/latest"><span><b>Mac</b><small>Apple silicon and Intel</small></span><small class="size"></small></a></li>
+        <li data-for="linux"><a href="https://github.com/Auxnon/sosh/releases/latest"><span><b>Linux</b><small>AppImage, x86-64</small></span><small class="size"></small></a></li>
+      </ul>
+      <details>
+        <summary>If your device warns you about it</summary>
+        <p><b>Android</b> asks you to allow your browser to install apps, as sosh isn't on the Play Store.</p>
+        <p><b>Windows</b> may say it protected your PC: choose <b>More info</b>, then <b>Run anyway</b>.</p>
+        <p><b>Mac</b> may refuse the first time: open <b>System Settings</b>, <b>Privacy &amp; Security</b>, and choose <b>Open Anyway</b>.</p>
+        <p><b>Linux</b>: make the file executable, then open it.</p>
+      </details>
+      <p class="dim">On an iPhone or iPad, play in the browser: there's no app for those yet.</p>
+      <p class="dim"><span id="version"></span><a href="https://github.com/Auxnon/sosh/releases">All versions, on GitHub</a></p>
+      <p><a href="/">Back to sosh</a></p>
+    </main>
+    <script>
+      const row = (os) => document.querySelector(`[data-for="${os}"]`);
+      const ua = navigator.userAgent;
+      // (an iPad can call itself a Mac: it has a touch screen, and Macs don't)
+      const apple = /iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+      const mine = apple ? null : /Android/.test(ua) ? "android" : /Windows/.test(ua) ? "windows" : /Mac/.test(ua) ? "mac" : /Linux/.test(ua) ? "linux" : null;
+      if (mine) {
+        const li = row(mine);
+        li.classList.add("yours");
+        li.parentNode.prepend(li);
+      }
+      // each app's file; not the world alone (sosh-world-...) or the server
+      const files = { android: /^sosh-\d[^/]*\.apk$/, windows: /^sosh-\d[^/]*\.exe$/, mac: /^sosh-\d[^/]*\.dmg$/, linux: /^sosh-\d[^/]*\.AppImage$/ };
+      // if this fails, the links still go to the release's page
+      fetch("https://api.github.com/repos/Auxnon/sosh/releases/latest")
+        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        .then((release) => {
+          for (const [os, name] of Object.entries(files)) {
+            const file = release.assets.find((a) => name.test(a.name));
+            if (!file) continue;
+            row(os).querySelector("a").href = file.browser_download_url;
+            row(os).querySelector(".size").textContent = `${Math.max(1, Math.round(file.size / 1e6))} MB`;
+          }
+          document.getElementById("version").textContent = `Version ${release.tag_name.replace(/^v/, "")} · `;
+        })
+        .catch(() => {});
+    </script>
+  </body>
+</html>

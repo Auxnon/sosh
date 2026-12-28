@@ -75,7 +75,7 @@
       </button>
       <div class="links"></div>
     </form>
-    <a class="privacy" href="/privacy">Privacy</a>`;
+    <p class="foot"><a href="/download">Get the app</a> · <a href="/privacy">Privacy</a></p>`;
   document.body.appendChild(el);
   const $ = (s) => el.querySelector(s);
   const card = $(".card");
