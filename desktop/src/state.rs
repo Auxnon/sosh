@@ -65,7 +65,24 @@ pub enum GameCart {
     Loading,
     Ready(petrichor64::host::Cart),
     Failed,
+    /// It needs a newer engine than the one built in here: where to get the
+    /// app that has it. All but the world and the book still work.
+    Outdated(String),
 }
+
+/// `client/web/engine.json` as it was when this was built: the engine's
+/// number, raised when the game starts needing something older ones lack.
+/// The server has its game's beside it.
+const ENGINE: &str = include_str!("../../client/web/engine.json");
+
+/// Does a server's game need a newer engine than ours? One that doesn't say
+/// (servers from before this) doesn't.
+fn engine_too_old(theirs: &[u8]) -> bool {
+    let needs = |b: &[u8]| serde_json::from_slice::<Value>(b).ok().and_then(|v| v.get("needs")?.as_u64());
+    needs(theirs) > needs(ENGINE.as_bytes())
+}
+
+pub const OUTDATED: &str = "Update the app to enter this world.";
 
 /// A shared cart being played in the app.
 pub struct Playing {
@@ -386,6 +403,14 @@ impl State {
         }
         self.game = GameCart::Loading;
         self.spawn(|api| {
+            if api.fetch("/engine.json").is_ok_and(|b| engine_too_old(&b)) {
+                let from = api.get("/client").ok().and_then(|v| v.get("download")?.as_str().map(str::to_owned));
+                let from = from.unwrap_or_else(|| "https://github.com/Auxnon/sosh/releases/latest".to_owned());
+                return Box::new(move |st: &mut State| {
+                    st.world.status = Some(OUTDATED.to_owned());
+                    st.game = GameCart::Outdated(from);
+                });
+            }
             let r = api.fetch("/game.game.png");
             Box::new(move |st: &mut State| {
                 st.game = match r {
@@ -1304,5 +1329,21 @@ impl State {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_game_that_needs_more_is_refused() {
+        assert!(!engine_too_old(ENGINE.as_bytes()));
+        assert!(engine_too_old(br#"{"needs": 1000000}"#));
+        for fine in [&br#"{"needs": 0}"#[..], b"{}", b"<!doctype html>", b"", br#"{"needs": "2"}"#] {
+            assert!(!engine_too_old(fine));
+        }
+        // ours has a number, or nothing would ever be too new for it
+        assert!(serde_json::from_str::<Value>(ENGINE).unwrap()["needs"].is_u64());
     }
 }

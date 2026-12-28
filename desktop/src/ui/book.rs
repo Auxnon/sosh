@@ -85,11 +85,20 @@ pub fn page(ui: &mut Ui, st: &mut State, v: &mut View) {
     } else {
         p.rect_filled(area, CornerRadius::same(24), PANEL);
         let line = match (&st.book.status, &st.game) {
-            (Some(s), _) => s.clone(),
+            (_, GameCart::Outdated(_)) => "Update the app to open this book.".to_owned(),
             (None, GameCart::Failed) => "The game didn't load.".to_owned(),
+            (Some(s), _) => s.clone(),
             _ => "opening the book…".to_owned(),
         };
         p.text(area.center(), egui::Align2::CENTER_CENTER, line, font(MEDIUM, 15.0), TEXT_DIM);
+        if let GameCart::Outdated(from) = &st.game {
+            let b = Rect::from_center_size(pos2(area.center().x, area.center().y + 44.0), vec2(92.0, 40.0));
+            ui.scope_builder(UiBuilder::new().max_rect(b), |ui| {
+                if text_button(ui, "Update", vec2(92.0, 40.0), Tone::Orange).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(from));
+                }
+            });
+        }
         if matches!(st.game, GameCart::Failed) {
             let b = Rect::from_center_size(pos2(area.center().x, area.center().y + 44.0), vec2(84.0, 40.0));
             ui.scope_builder(UiBuilder::new().max_rect(b), |ui| {

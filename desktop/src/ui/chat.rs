@@ -141,6 +141,7 @@ fn world_pane(ui: &mut Ui, st: &mut State, v: &mut View, r: Rect) {
         }
         p.rect_stroke(r, CornerRadius::same(24), Stroke::new(3.0, EDGE), egui::StrokeKind::Inside);
         let failed = matches!(st.game, GameCart::Failed);
+        let newer = if let GameCart::Outdated(from) = &st.game { Some(from.clone()) } else { None };
         let line = st.world.status.clone().unwrap_or_else(|| "on its way…".into());
         if r.height() > 140.0 && r.width() > 220.0 {
             let card = Rect::from_center_size(pos2(r.center().x, r.bottom() - 54.0), vec2(w.max(220.0).min(r.width() - 24.0), 64.0));
@@ -156,6 +157,13 @@ fn world_pane(ui: &mut Ui, st: &mut State, v: &mut View, r: Rect) {
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                             if text_button(ui, "Again", vec2(84.0, 40.0), Tone::Orange).clicked() {
                                 st.retry_game();
+                            }
+                        });
+                    }
+                    if let Some(from) = newer {
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            if text_button(ui, "Update", vec2(92.0, 40.0), Tone::Orange).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(&from));
                             }
                         });
                     }

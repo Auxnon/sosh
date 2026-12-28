@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# The engine's pins agree, and someone has said whether the game needs the
+# one they're on (deploy/README.md, "The engine number"). Run by release.yml
+# before anything's built.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+F=client/web/engine.json
+hash() { grep -oE '[0-9a-f]{40}' | head -1; }
+checked="$(grep '"checked"' "$F" | hash)"
+grep -qE '"needs": *[0-9]+' "$F" || { echo "$F: no \"needs\" number"; exit 1; }
+bad=0
+pin() { # where, the commit there
+  [ "$2" = "$checked" ] && return
+  echo "$1 is on engine ${2:-(none found)}"; bad=1
+}
+pin Containerfile "$(grep '^ARG P64_REF=' Containerfile | hash)"
+pin .github/workflows/release.yml "$(grep '^  P64_REF:' .github/workflows/release.yml | hash)"
+pin desktop/Cargo.toml "$(grep '^petrichor64 = ' desktop/Cargo.toml | hash)"
+pin desktop/Cargo.lock "$(grep -o 'Petrichor64?rev=.*' desktop/Cargo.lock | hash)"
+if [ $bad = 1 ]; then
+  cat <<EOF
+but $F was last checked against $checked.
+
+Put them all on the same commit, and set "checked" to it. If the game now
+uses anything older engines don't have, raise "needs" by one too: desktop
+apps with an older engine then say to update instead of failing to start
+the world.
+EOF
+  exit 1
+fi
+echo "engine $checked, number $(grep '"needs"' "$F" | grep -oE '[0-9]+')"

@@ -173,6 +173,20 @@ an update screen with a link to the download instead of signing in.
 Development builds (`-debug`, `-dev`, `0.0.0-<commit>`) and the web game
 (always the server's own) are never turned away.
 
+### The engine number
+
+The desktop app has the Petrichor64 engine built in, while the game comes
+from the server, so a game can need more than an older app has. (On the web
+and Android the engine comes from the server too.) `client/web/engine.json`
+says which engine the game needs, as a number: the app keeps the one it was
+built with and compares it to the server's `/engine.json`. If the server's
+is higher, the world and the book say to update; everything else works.
+
+When the engine's pin moves, `deploy/check-engine` fails, and stops a
+release, until that file's `checked` is the new commit. That's the moment to
+decide: if the game uses anything the old engine didn't have, raise `needs`
+by one as well. Then publish the apps before deploying that game.
+
 ## Releasing
 
 ```sh
@@ -188,7 +202,8 @@ server: `sudo sosh-deploy release`.
 
 The Petrichor64 engine they're built on is pinned by commit, and so is its
 Lua, silt-lua (`P64_REF` and `SILT_REF` in `release.yml` and the
-`Containerfile`; bump them together, and `desktop/Cargo.toml` and its lock).
+`Containerfile`; bump them together, `desktop/Cargo.toml` and its lock, and
+see [The engine number](#the-engine-number)).
 
 For Android updates to install over each other, every release has to be
 signed by the same key. Make one once and keep it safe:

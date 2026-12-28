@@ -50,6 +50,9 @@ jobs:
     outputs:
       name: ${{ steps.v.outputs.name }}
     steps:
+      - uses: actions/checkout@v4
+      - name: the engine pins agree
+        run: deploy/check-engine
       - id: v
         run: |
           if [ "${GITHUB_REF_TYPE}" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0-${GITHUB_SHA::7}"; fi
