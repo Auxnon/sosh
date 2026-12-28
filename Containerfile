@@ -10,7 +10,7 @@
 # .github/workflows/release.yml and desktop/Cargo.lock.
 
 ARG P64_REPO=https://github.com/Auxnon/Petrichor64.git
-ARG P64_REF=18cf4938b42c6b836df6ca3a3f56f2699e73f38a
+ARG P64_REF=e55d3b7da3492fe6ba48017888575cefa26ed0cf
 ARG SILT_REF=20cfec2edbb2b62f0f7801594e964625c7cae207
 
 # --- 1. web engine + game.game.png ------------------------------------------

@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "Petrichor64"
 version = "0.4.3"
-source = "git+https://github.com/Auxnon/Petrichor64?rev=18cf4938b42c6b836df6ca3a3f56f2699e73f38a#18cf4938b42c6b836df6ca3a3f56f2699e73f38a"
+source = "git+https://github.com/Auxnon/Petrichor64?rev=e55d3b7da3492fe6ba48017888575cefa26ed0cf#e55d3b7da3492fe6ba48017888575cefa26ed0cf"
 dependencies = [
  "android-activity",
  "android_logger",
@@ -3499,7 +3499,7 @@ dependencies = [
 [[package]]
 name = "petrichor-synth"
 version = "0.1.0"
-source = "git+https://github.com/Auxnon/Petrichor64?rev=18cf4938b42c6b836df6ca3a3f56f2699e73f38a#18cf4938b42c6b836df6ca3a3f56f2699e73f38a"
+source = "git+https://github.com/Auxnon/Petrichor64?rev=e55d3b7da3492fe6ba48017888575cefa26ed0cf#e55d3b7da3492fe6ba48017888575cefa26ed0cf"
 dependencies = [
  "anyhow",
  "cpal",

@@ -28,7 +28,7 @@ ring = "0.17"
 base64 = "0.23"
 # The engine, as a library (its src/instance.rs): the world and shared carts.
 # Its own window, console and `chor` binary stay out (no default features).
-petrichor64 = { package = "Petrichor64", git = "https://github.com/Auxnon/Petrichor64", rev = "18cf4938b42c6b836df6ca3a3f56f2699e73f38a", default-features = false, features = ["headed", "silt", "audio", "studio", "ws"] }
+petrichor64 = { package = "Petrichor64", git = "https://github.com/Auxnon/Petrichor64", rev = "e55d3b7da3492fe6ba48017888575cefa26ed0cf", default-features = false, features = ["headed", "silt", "audio", "studio", "ws"] }
 env_logger = "0.11"
 
 [target.'cfg(target_os = "linux")'.dependencies]

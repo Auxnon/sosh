@@ -182,6 +182,10 @@ says which engine the game needs, as a number: the app keeps the one it was
 built with and compares it to the server's `/engine.json`. If the server's
 is higher, the world and the book say to update; everything else works.
 
+The pin is on Petrichor64's branch `fix/web-mod-0.4`: the 0.4 engine the game
+is written for, with one fix from `main` (`mod()` hung the web worker). Keep
+the branch until the game moves to 0.5, whose names are different.
+
 When the engine's pin moves, `deploy/check-engine` fails, and stops a
 release, until that file's `checked` is the new commit. That's the moment to
 decide: if the game uses anything the old engine didn't have, raise `needs`
