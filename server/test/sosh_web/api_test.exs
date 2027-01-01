@@ -72,7 +72,7 @@ defmodule SoshWeb.ApiTest do
       assert %{"status" => "member", "role" => "member"} =
                Enum.find(me["servers"], &(&1["universe"] == [0, 0]))
 
-      assert me["catalog"]["heads"] == Sosh.Character.heads()
+      assert me["catalog"]["faces"] == Sosh.Character.faces()
       assert me["universe"] == [0, 0]
 
       assert build_conn() |> get("/api/me") |> json_response(401)
@@ -173,9 +173,8 @@ defmodule SoshWeb.ApiTest do
         |> put("/api/me/character", %{
           character: %{
             "height" => 9,
-            "head" => "square",
             "skin" => "#a0b0c0",
-            "face" => [%{"part" => "eye", "shape" => 99, "x" => 5}, %{"part" => "laser"}],
+            "face" => "angry",
             "top" => "cape",
             "hand" => "wood"
           }
@@ -183,17 +182,18 @@ defmodule SoshWeb.ApiTest do
         |> json_response(200)
 
       assert c["height"] == 1.2
-      assert c["head"] == "square"
       assert c["skin"] == "A0B0C0"
-      assert [%{"part" => "eye", "shape" => 5, "x" => 1.0}] = c["face"]
+      assert c["face"] == "angry"
       assert c["top"] == "tee"
       # the starter bag has wood
       assert c["hand"] == "wood"
 
       %{"user" => %{"character" => c}} =
-        authed(t) |> put("/api/me/character", %{character: %{"hand" => "chest"}}) |> json_response(200)
+        authed(t) |> put("/api/me/character", %{character: %{"hand" => "chest", "face" => [%{"part" => "eye"}]}}) |> json_response(200)
 
       assert c["hand"] == nil
+      # what a look saved before faces were pictures has there
+      assert c["face"] == "smirk"
     end
   end
 

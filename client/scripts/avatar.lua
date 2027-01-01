@@ -1,12 +1,9 @@
 -- avatar — a player in the world, local or remote.
 --
--- The rigged player model (assets/player.glb, converted from the old web
--- client's by tools/gen_assets.py) plays its clips: idle, sit and carry are
--- still poses. Walking and emotes bend its bones on top of the clip
--- (`ent:bone`). The face is its own small model, face0-7, kept on the head
--- bone; on the web build only an entity's transform syncs after the frame it
--- was made in, so changing the face swaps that entity rather than
--- retexturing it.
+-- The player model (character.lua, made by tools/gen_character.py) plays its
+-- clips: idle, sit, lie and carry, each a pose that breathes. Walking,
+-- digging and emotes bend its bones on top of the clip. The face is one
+-- picture, and can be swapped in the world for a while (`set_face`).
 --
 -- Avatars move over the block terrain (blocks.lua): one block is a step, two
 -- is a wall, and they fall off edges. Either they walk to a point (a click,
@@ -66,11 +63,9 @@ AV_CLIMB_TIME = 0.22 -- seconds to scramble up a full block
 AV_CLIMB_MAX = 1.5 -- blocks the drawn body may lag below its feet
 AV_SLOPE_MIN = 2 -- tiles a second, up a slope however slowly we walk
 DIG_SWINGS = 2 -- strikes of the arm over one block's dig
-FACE_COUNT = 8
 ANIMS = { "idle", "sit", "lie" }
 ANIM_SIT = 1
 ANIM_LIE = 2
-AV_HOLD_ARMS = 2.85 -- arms swung forward and up to what's carried
 EMOTES = { "wave", "dance", "jump", "cheer" }
 EMOTE_FRAMES = 150
 EMOTE_SAY = { wave = "*waves*", dance = "*dances*", jump = "*jumps*", cheer = "*cheers*" }
@@ -103,7 +98,7 @@ function Avatar.new(id, name, x, y, z, face, anim, character)
 	a.skid = false
 	a.dust_t = 0
 	a.heading = 0
-	a.face = face % FACE_COUNT
+	a.face = face % (#RIG.faces + 1)
 	a.anim = anim % #ANIMS
 	a.t = rnd() * 100
 	a.walk = 0
@@ -133,6 +128,9 @@ end
 
 function Avatar:spawn()
 	self.char = Character.new(self.character, self.x, self.y, self.z)
+	if self.face > 0 then
+		self.char:wear_face(RIG.faces[self.face])
+	end
 	self:pose()
 end
 
@@ -140,9 +138,14 @@ function Avatar:remove()
 	self.char:kill()
 end
 
--- The old face index: kept on the wire, but looks are characters now.
+-- Wear face number `face` of RIG.faces for now; 0 is the look's own.
 function Avatar:set_face(face)
-	self.face = face % FACE_COUNT
+	local n = (face or 0) % (#RIG.faces + 1)
+	if n == self.face then
+		return
+	end
+	self.face = n
+	self.char:wear_face(RIG.faces[n])
 end
 
 -- A new look (character.lua): rebuilt where it stands.
@@ -864,7 +867,8 @@ end
 -- side axis runs through the shoulder joint, and lift out sideways at the
 -- upper arm (arm.l/r, about local z: + the left out, - the right); lifting
 -- at the collarbone would pivot from the neck. Legs swing at the hips
--- (waist.l/r) as the arms do at the collarbones.
+-- (waist.l/r) as the arms do at the collarbones. Elbows (wrist.l/r) and
+-- knees (leg.l/r) bend about local x: + forward, so knees bend by -.
 function Avatar:pose()
 	local h = self.heading
 	local t = self.t
@@ -889,8 +893,11 @@ function Avatar:pose()
 		clip = "sit"
 		dz = dz - self:seat_drop()
 	elseif flat ~= nil then
-		clip = "idle"
+		clip = "lie"
 	else
+		if holding then
+			clip = "carry"
+		end
 		bob = math.abs(sin(t * 0.24)) * 0.06 * self.walk + sin(t * 0.05) * 0.012
 		swing = sin(t * 0.24) * 0.7 * self.walk
 	end
@@ -902,6 +909,18 @@ function Avatar:pose()
 	local twist = 0
 	local legl = -swing
 	local legr = -swing
+	-- elbows, and knees: each bends as its leg comes forward
+	local el = 0
+	local er = 0
+	local kl = 0
+	local kr = 0
+	if swing ~= 0 then
+		local pace = cos(t * 0.24) * self.walk
+		kl = -1.1 * math.max(pace, 0)
+		kr = -1.1 * math.max(-pace, 0)
+		el = 0.45 * self.walk
+		er = el
+	end
 	if self.skid and self.anim == 0 then
 		-- braced: a foot planted out front, arms thrown forward and out
 		fl = -1.1
@@ -910,6 +929,8 @@ function Avatar:pose()
 		lr = -0.5
 		legl = -0.7
 		legr = 0.35
+		kl = -0.1
+		kr = -0.7
 		bob = -0.04
 	end
 	-- scrambling up a block: both hands up onto it, then a knee
@@ -920,6 +941,8 @@ function Avatar:pose()
 		fr = 2.2 * up
 		legl = -1.4 * up
 		legr = -0.3 * up
+		kl = -1.6 * up
+		kr = -0.4 * up
 		bob = bob - 0.05 * up
 	end
 	-- digging: the right arm up and down at the block, DIG_SWINGS times
@@ -931,11 +954,18 @@ function Avatar:pose()
 		fl = -0.4
 		legl = -0.25
 		legr = 0.2
+		kl = -0.35
+		kr = -0.25
+		el = 0.6
+		er = 0.9 - 0.7 * lift
 		bob = bob - 0.03 * lift
 	end
 	if holding then
-		fl = -AV_HOLD_ARMS
-		fr = AV_HOLD_ARMS
+		-- the clip has them up
+		fl = 0
+		fr = 0
+		el = 0
+		er = 0
 	end
 	-- pinned under something too heavy alone: knees bent and shaking
 	if Carry.is_pinned(self.id) then
@@ -943,26 +973,42 @@ function Avatar:pose()
 		bob = -0.09 + shake
 		legl = -0.45
 		legr = 0.45
+		kl = -0.9
+		kr = -0.9
 		twist = sin(t * 0.7) * 0.06
-		fl = -AV_HOLD_ARMS + shake * 3
-		fr = AV_HOLD_ARMS - shake * 3
+		ll = shake * 3
+		lr = -shake * 3
 	end
 
+	local wave = nil
 	local e = self.emote
 	if e ~= nil and not holding then
 		-- 0 -> 1 over the emote, for one-shot shapes
 		local p = 1 - self.emote_t / EMOTE_FRAMES
 		if e == "wave" then
-			lr = -2.3 + sin(t * 0.4) * 0.35
+			lr = -2.1
+			-- from the elbow, the hand open to whoever's in front
+			er = 0
+			local sway = 0.15 + sin(t * 0.4) * 0.45
+			wave = { 0, -1.4, -sway }
 			fr = 0
 		elseif e == "dance" then
 			twist = sin(t * 0.25) * 0.6
 			bob = bob + math.abs(sin(t * 0.25)) * 0.12
 			ll = 1.2 + sin(t * 0.25) * 0.8
 			lr = -1.2 + sin(t * 0.25) * 0.8
+			el = 0.7
+			er = 0.7
+			kl = -0.5 * math.max(sin(t * 0.25), 0)
+			kr = -0.5 * math.max(-sin(t * 0.25), 0)
 		elseif e == "jump" then
 			-- two hops
-			bob = bob + math.abs(sin(p * math.pi * 2)) * 0.9
+			local hop = math.abs(sin(p * math.pi * 2))
+			bob = bob + hop * 0.9
+			legl = -0.5 * hop
+			legr = 0.5 * hop
+			kl = -1.1 * hop
+			kr = kl
 			ll = 0.6
 			lr = -0.6
 		elseif e == "cheer" then
@@ -981,6 +1027,13 @@ function Avatar:pose()
 	turns["shoulder.r"] = { 0, fr, 0 }
 	turns["arm.l"] = { 0, 0, ll }
 	turns["arm.r"] = { 0, 0, lr }
+	turns["wrist.l"] = { el, 0, 0 }
+	if wave == nil then
+		wave = { er, 0, 0 }
+	end
+	turns["wrist.r"] = wave
+	turns["leg.l"] = { kl, 0, 0 }
+	turns["leg.r"] = { kr, 0, 0 }
 	turns["waist.l"] = { 0, legl, 0 }
 	turns["waist.r"] = { 0, legr, 0 }
 	self.clip = clip
@@ -1071,7 +1124,7 @@ end
 -- Point above the head where the name tag sits, as {x, y, z}; above what
 -- they carry, if anything.
 function Avatar:top()
-	local z = self:drawn_z() + AV_HEIGHT * self.char.k + self.char.lift + 0.15
+	local z = self:drawn_z() + AV_HEIGHT * self.char.k + self.char.lift + self.char.hat_h + 0.15
 	local held = Carry.height(self.id)
 	if held > 0 and self.hold ~= nil then
 		z = self.hold[3] + held + 0.15

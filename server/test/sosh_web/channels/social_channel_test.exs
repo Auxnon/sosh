@@ -87,9 +87,9 @@ defmodule SoshWeb.SocialChannelTest do
     assert_reply ref, :ok, %{status: :requested}
     assert_push "friends", %{}
 
-    ref = push(user_ch, "character", %{"character" => %{"head" => "bean", "height" => 1.1}})
-    assert_reply ref, :ok, %{user: %{character: %{"head" => "bean", "height" => 1.1}}}
-    assert_push "character", %{character: %{"head" => "bean"}}
+    ref = push(user_ch, "character", %{"character" => %{"face" => "sad", "height" => 1.1}})
+    assert_reply ref, :ok, %{user: %{character: %{"face" => "sad", "height" => 1.1}}}
+    assert_push "character", %{character: %{"face" => "sad"}}
   end
 
   test "bag_swap sorts the bag and tells every client of the account" do

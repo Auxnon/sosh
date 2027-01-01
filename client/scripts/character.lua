@@ -11,9 +11,10 @@
 --                   true)`): its clip, overrides and stretch, weight for weight
 --   head            rides the body's head bone (`lot(body, head, "head")`),
 --                   nodding and tilting with it
---   hair, hat       ride the head, at its crown
---   face            sprites riding the head, each placed once across its
---                   front (x, y in -1..1), scaled, rolled in the face's plane
+--   face            one picture (client/faces/<name>.png) on a skin over the
+--                   head's front, riding the head. `wear_face` swaps it
+--   hair, hat       ride the head; under a hat the hair is its cut-down
+--                   self (hair_<name>_under), so nothing pokes through
 --   hand            what's held, riding the right hand bone
 --
 -- Everything but the body is placed once, in the engine's terms, when it's
@@ -26,10 +27,7 @@
 Character = {}
 Character.__index = Character
 
--- a face sprite one unit across is this big on the head
-FACE_SPRITE = 0.13
--- each sprite a hair in front of the last, so they layer in order
-FACE_LAYER = 0.003
+FACE_DEFAULT = "smirk"
 CLOTHES = { "bottom", "shoes", "top" }
 -- seconds a change of clip blends over
 CLIP_FADE = 0.2
@@ -75,12 +73,12 @@ function tinted(asset, x, y, z, hex)
 end
 
 -- What a held item looks like: furniture is its own model; anything else
--- is its block's texture on a small cube.
-function held(item, x, y, z)
+-- is its block's texture on a small cube. `u` times its size, as the body is.
+function held(item, x, y, z, u)
 	if Furn ~= nil and Furn.kinds ~= nil and Furn.kinds[item] ~= nil then
-		return make(item, x, y, z, 0.22)
+		return make(item, x, y, z, 0.22 * u)
 	end
-	local e = make("cube", x, y, z, 0.2)
+	local e = make("cube", x, y, z, 0.2 * u)
 	e.tex = item
 	return e
 end
@@ -99,33 +97,14 @@ function Character.new(spec, x, y, z)
 	return c
 end
 
-function face_part(p, shape, x, y, color)
-	local t = {}
-	t.part = p
-	t.shape = shape
-	t.x = x
-	t.y = y
-	t.scale = 1
-	t.rot = 0
-	t.color = color
-	return t
-end
-
 -- What someone looks like before the server says (the server's default).
 function Character.default()
-	local face = {}
-	face[1] = face_part("eye", 0, -0.32, 0.12, "302820")
-	face[2] = face_part("eye", 0, 0.32, 0.12, "302820")
-	face[3] = face_part("brow", 0, -0.32, 0.42, "4A3020")
-	face[4] = face_part("brow", 0, 0.32, 0.42, "4A3020")
-	face[5] = face_part("mouth", 0, 0, -0.45, "A04040")
 	local s = {}
 	s.height = 1
 	s.skin = "E8B796"
-	s.head = "round"
 	s.hair = "short"
 	s.hair_color = "4A3020"
-	s.face = face
+	s.face = FACE_DEFAULT
 	s.top = "tee"
 	s.top_color = "4F7FC0"
 	s.bottom = "pants"
@@ -157,6 +136,8 @@ function Character:build(spec)
 	self.body = tinted("body", x, y, z, spec.skin)
 	-- heading last: a turned body tips about its own axes (lying, carried)
 	self.body.zyx = true
+	-- made RIG.unit times its size (gen_character.py), as is all that rides it
+	self.body.scale = 1 / RIG.unit
 	self.parts = {}
 	for i = 1, #CLOTHES do
 		local slot = CLOTHES[i]
@@ -169,54 +150,66 @@ function Character:build(spec)
 		end
 	end
 
-	self.head_name = spec.head or "round"
-	if RIG.faces[self.head_name] == nil then
-		self.head_name = "round"
-	end
-	local f = RIG.faces[self.head_name]
-	local head = tinted("head_" .. self.head_name, x, y, z, spec.skin)
+	local head = tinted("head", x, y, z, spec.skin)
 	ride(self.body, head, "head", 0, 0, 0)
 	table.insert(self.parts, head)
-	-- hair and hats are modelled for the round head's crown: moved to this one's
+	self.head = head
+	local hat = spec.hat
+	if hat == "none" then
+		hat = nil
+	end
 	if spec.hair ~= nil and spec.hair ~= "none" then
-		local hair = tinted("hair_" .. spec.hair, x, y, z, spec.hair_color)
-		ride(head, hair, nil, 0, 0, f[5])
+		local model = "hair_" .. spec.hair
+		if hat ~= nil then
+			model = model .. "_under"
+		end
+		local hair = tinted(model, x, y, z, spec.hair_color)
+		ride(head, hair, nil, 0, 0, 0)
 		table.insert(self.parts, hair)
 	end
-	if spec.hat ~= nil and spec.hat ~= "none" then
-		local hat = tinted("hat_" .. spec.hat, x, y, z, spec.hat_color)
-		ride(head, hat, nil, 0, 0, f[5])
-		table.insert(self.parts, hat)
+	self.hat_h = 0
+	if hat ~= nil then
+		local e = tinted("hat_" .. hat, x, y, z, spec.hat_color)
+		ride(head, e, nil, 0, 0, 0)
+		table.insert(self.parts, e)
+		self.hat_h = RIG.hats[hat] or 0
 	end
-
-	-- the face: across the front of the head, each a hair before the last
-	local face = spec.face or {}
-	local layer = 0
-	for i = 1, #face do
-		local p = face[i]
-		local n = RIG.parts[p.part]
-		if n ~= nil then
-			local raw = flr(p.shape or 0)
-			local shape = U.clamp(raw, 0, n - 1)
-			local e = tinted("fp_" .. p.part .. shape, x, y, z, p.color)
-			e.scale = FACE_SPRITE * (p.scale or 1)
-			layer = layer + 1
-			local lx = f[1] + FACE_LAYER * layer
-			local ly = (p.x or 0) * f[3]
-			local lz = f[2] + (p.y or 0) * f[4]
-			ride(head, e, nil, lx, ly, lz)
-			-- a quad facing +x: rx rolls it in the face's plane
-			e.rx = p.rot or 0
-			table.insert(self.parts, e)
-		end
-	end
+	self:wear_face(self.mood)
 
 	if spec.hand ~= nil then
-		local e = held(spec.hand, x, y, z)
-		ride(self.body, e, "hand.r", 0, 0, -0.05)
+		local u = RIG.unit
+		local e = held(spec.hand, x, y, z, u)
+		-- placed for an arm halfway down (the rig at rest): along the hand,
+		-- and tipped so it's upright once the arm hangs
+		ride(self.body, e, "hand.r", 0.04 * u, -0.113 * u, -0.113 * u)
+		e.rx = -math.pi / 4
 		table.insert(self.parts, e)
 	end
 	self.clip = nil
+end
+
+-- The face there is by `name`, or the one everyone starts with (looks saved
+-- before faces were pictures have a list there).
+function face_named(name)
+	for i = 1, #RIG.faces do
+		if RIG.faces[i] == name then
+			return name
+		end
+	end
+	return FACE_DEFAULT
+end
+
+-- Put on face `mood`, or with nil the look's own. Only the face is made
+-- again, so it can change at any moment, on the web too.
+function Character:wear_face(mood)
+	self.mood = mood
+	if self.face ~= nil then
+		self.face:kill()
+	end
+	local name = face_named(mood or self.spec.face)
+	local e = make("face_" .. name, self.x, self.y, self.z, 1)
+	ride(self.head, e, nil, 0, 0, 0)
+	self.face = e
 end
 
 -- Killing the body doesn't take what rides it, so each goes.
@@ -224,9 +217,13 @@ function Character:kill()
 	for i = 1, #self.parts do
 		self.parts[i]:kill()
 	end
+	if self.face ~= nil then
+		self.face:kill()
+	end
 	if self.body ~= nil then
 		self.body:kill()
 	end
+	self.face = nil
 	self.parts = {}
 	self.body = nil
 end

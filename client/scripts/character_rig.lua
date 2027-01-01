@@ -2,39 +2,38 @@
 -- Where things are on the player rig, for character.lua.
 
 RIG = {}
--- each head: where its face goes, from the head bone: front x, centre z,
--- half width, half height; then how far its crown is above the round
--- head's, which hair and hats are made for
+-- how many times its size it's all made
+RIG.unit = 16
+-- the faces there are (client/faces)
 RIG.faces = {
-	round = { 0.245, 0.24, 0.2, 0.2, 0.000 },
-	square = { 0.232, 0.23, 0.21, 0.2, -0.030 },
-	long = { 0.212, 0.29, 0.17, 0.25, 0.140 },
-	bean = { 0.244, 0.21, 0.24, 0.16, -0.070 },
+	"angry",
+	"deadpan",
+	"happy",
+	"sad",
+	"smirk",
 }
--- how many shapes each face part has
-RIG.parts = {
-	eye = 6,
-	brow = 4,
-	mouth = 6,
-	nose = 4,
-	cheek = 2,
-	mark = 4,
+-- how far each hat stands over the head
+RIG.hats = {
+	cap = 0.055,
+	beanie = 0.125,
+	tophat = 0.165,
 }
 -- bones stretched with height, and their rest translations
 RIG.stretch = {
-	["leg.l"] = { -0.0000, 0.1791, 0.0000 },
-	["foot.l"] = { 0.0000, 0.1665, -0.0000 },
-	["leg.r"] = { 0.0000, 0.1791, 0.0000 },
-	["foot.r"] = { -0.0000, 0.1665, -0.0000 },
-	["chest"] = { -0.0000, 0.2282, -0.0000 },
-	["neck"] = { -0.0000, 0.2133, -0.0000 },
-	["arm.l"] = { 0.0000, 0.1614, 0.0000 },
-	["wrist.l"] = { -0.0000, 0.1786, 0.0000 },
-	["hand.l"] = { -0.0000, 0.1525, 0.0000 },
-	["arm.r"] = { -0.0000, 0.1614, 0.0000 },
-	["wrist.r"] = { 0.0000, 0.1786, -0.0000 },
-	["hand.r"] = { 0.0000, 0.1525, -0.0000 },
+	["leg.l"] = { -0.2128, 3.0400, 0.0000 },
+	["foot.l"] = { -0.1848, 2.6400, 0.0000 },
+	["leg.r"] = { 0.2128, 3.0400, 0.0000 },
+	["foot.r"] = { 0.1848, 2.6400, 0.0000 },
+	["chest"] = { 0.0000, 2.5600, 0.0000 },
+	["neck"] = { 0.0000, 4.0000, 0.0000 },
+	["shoulder.l"] = { 0.4800, 2.9760, 0.0000 },
+	["shoulder.r"] = { -0.4800, 2.9760, 0.0000 },
+	["arm.l"] = { 0.0000, 1.5680, 0.0000 },
+	["wrist.l"] = { 0.0000, 2.5600, 0.0000 },
+	["hand.l"] = { 0.0000, 2.4000, 0.0000 },
+	["arm.r"] = { 0.0000, 1.5680, 0.0000 },
+	["wrist.r"] = { 0.0000, 2.5600, 0.0000 },
+	["hand.r"] = { 0.0000, 2.4000, 0.0000 },
 }
 -- how far the feet drop per unit of stretch, so the body is lifted that much
-RIG.leg_drop = 0.3455
-RIG.head_z = 0.9414
+RIG.leg_drop = 0.3550

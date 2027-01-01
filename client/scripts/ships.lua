@@ -392,7 +392,7 @@ function Helpers.add(p)
 	h.z = p.z
 	-- hoisted: a call in the first argument miscompiles (SILT-BUGS.md #1)
 	local key = Helpers.key(p.id)
-	local av = Avatar.new(key, p.name, p.x, p.y, p.z, p.id + 2, 0)
+	local av = Avatar.new(key, p.name, p.x, p.y, p.z, 0, 0)
 	av.heading = p.heading
 	av.helper_id = p.id
 	h.av = av

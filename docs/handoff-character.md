@@ -4,6 +4,18 @@ For the agent taking over the character look and posing in the Petrichor64
 game (`client/`). Written 2026-11-15 against `main` @ `706c57e`. Line numbers
 are as of that commit.
 
+## Update, 2027-01-01: the player was remade
+
+Most of what's below describes the old model. Now `client/tools/gen_character.py`
+makes everything itself (no `player.glb`): one skinned body measured from the
+owner's sketch, clothes cut from its faces, one head, hair (and `hair_*_under`
+for under a hat), hats. Gone are the head shapes and the face sprites
+(`head_*`, `fp_*`): `face` in the spec is a name, one of `Sosh.Character.faces/0`,
+each a picture in `client/faces/`. Saved characters with sprites become
+`smirk`. N in the world shows the next face. Android's creator still draws its
+own flat preview, to the model's measures and with the same face pictures
+(packed from `client/faces`).
+
 ## Update, 2026-11-16: the engine's rig attachments are in use
 
 Petrichor64 `feat/rig-attach` merged to its main (db2792e, pinned in the Containerfile,

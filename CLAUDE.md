@@ -130,7 +130,7 @@ npm run preview
 - On the web the game's Lua is in one worker: an engine native that waits for a reply from the main thread hangs it for good, though it works on the desktop. Anything that uses a new native has to be tried in a browser, in a world, not only with the desktop app. The Android app's log (`GameLog`, `LogScreen`, from the drawer) shows the page's console
 - The engine number: `client/web/engine.json`'s `needs` is compared by the desktop app (engine built in) with the one it was built with; higher on the server, the world and book ask for an update (`GameCart::Outdated`). `deploy/check-engine` (first thing in `release.yml`) fails when the engine's pins move without that file's `checked`
 - `Sosh.Maps`: each universe's map, a rough isometric picture of its blocks and airships (`native/universe/src/map.rs`, made a PNG with `:zlib`), redrawn when the universe saves, kept in `universes.map` and served at `/map/<gx>,<gy>` (drawn on first ask). A server's `map` is that path: the apps' banner for it
-- `Sosh.Character`: what someone looks like (`users.character`), cleaned on every save; the parts are made by `client/tools/gen_character.py`
+- `Sosh.Character`: what someone looks like (`users.character`), cleaned on every save; the parts are made by `client/tools/gen_character.py` (one skinned body, clothes cut from it), and `face` names a picture in `client/faces/` (also packed into the Android app)
 - The JSON API is `/api` (`lib/sosh_web/api/`, Bearer token); the Android app (`android/`) and the desktop app (`desktop/`), see their READMEs, use it plus the channels
 
 ### Universes and the Rust NIF

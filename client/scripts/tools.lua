@@ -35,7 +35,8 @@ DRAG_TURN = 4 -- radians for a drag across the whole screen
 DRAG_TILT = 2
 
 -- WASD / arrows walk relative to the camera (or, at a helm, steer); Q/E
--- turn it; F/G cycle face and pose (G puts down what we carry); 1-5 pick
+-- turn it; F is our look, N the next
+-- face, G the next pose (or puts down what we carry); 1-5 pick
 -- the tool, Z/X what it uses, R turns it; 7-0 emote; I opens the bag; O
 -- the book; H
 -- asks a helper for a hand; B takes the helm we stand at, or lets go;
@@ -96,6 +97,9 @@ function world_keys(me)
 		if key(EMOTE_KEYS[i], true) then
 			do_emote(EMOTES[i])
 		end
+	end
+	if key("n", true) then
+		change_face(1)
 	end
 	if key("f", true) then
 		Creator.open()

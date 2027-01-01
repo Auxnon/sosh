@@ -12,8 +12,10 @@ client/
              helpers), wild (the wilderness), woods (trees, rocks, mushrooms,
              sails: blocks drawn as models), bag, ui, util
   assets/    generated models (.glb) and tile textures
-  tools/     gen_assets.py — regenerates assets/, the player and faces from the
-             old web client's front/public/models/player.glb and faces.png
+  faces/     the players' faces, 128x96 pngs: edit them in any paint program,
+             then `just assets`
+  tools/     gen_assets.py — regenerates assets/; gen_character.py — the player,
+             their clothes, hair and hats (draw_faces.py drew the first faces)
   icon.png   cart icon (required by `pack`)
   justfile   build/run recipes
 ```
@@ -565,8 +567,15 @@ call that waits.
   a face change swaps the face entity rather than retexturing it.
 - **Rigged models:** the engine skins a glTF model and plays its clips
   (`ent:anim`) and bone overrides (`ent:bone`), but wants it Z-up and ignores
-  vertex colours. `gen_assets.py` converts `player.glb`: it turns the rig to
-  Z-up facing +X and bakes the colours into a palette texture.
+  vertex colours. `tools/gen_character.py` makes the player that way from
+  numbers measured off the owner's sketch: one unbroken skin with its weights
+  blended across the joints, clothes cut from the same faces, and a face that's
+  only a picture. To add one: `faces/<name>.png`, the name in `Sosh.Character`'s
+  `@faces`, `just assets`.
+- **Models sit on a grid of 1/16 block:** the engine rounds every vertex to it,
+  so something finer is made larger and drawn smaller. The player is 16 times
+  its size (`RIG.unit`) and its entity's `scale` a 16th; what's `lot`ted to it
+  takes that scale on. `scale` can only be set: reading it is an error.
 - **No exponent literals:** silt can't parse `1e9`, so write the number out.
 - **`mod()` on the web** needs an engine with its fix, which the pin has
   (see [Why the web freezes and the desktop doesn't](#why-the-web-freezes-and-the-desktop-doesnt)).

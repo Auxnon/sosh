@@ -129,7 +129,7 @@ function hud_layout()
 	-- the emote dropdown opens to the left of its button, the column's first
 	L.emotes_x = L.col_x - HUD_BTN_W - PAD
 	L.emotes_y = L.col_y
-	L.emotes_h = (HUD_BTN_H + PAD) * #EMOTES
+	L.emotes_h = (HUD_BTN_H + PAD) * (#EMOTES + 1)
 	L.hint_text = HINT
 	if Ships.piloted_by(APP.my_id) ~= nil then
 		L.hint_text = HINT_HELM
@@ -520,6 +520,10 @@ function draw_emotes(L)
 			APP.emotes_open = false
 		end
 		y = y + HUD_BTN_H + PAD
+	end
+	-- and the next face, which leaves the list open to go on through them
+	if UI.button("N face", L.emotes_x, y, HUD_BTN_W, HUD_BTN_H) then
+		change_face(1)
 	end
 end
 
