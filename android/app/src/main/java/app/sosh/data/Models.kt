@@ -253,27 +253,22 @@ fun bag(a: JSONArray?): List<Slot?> = (0 until (a?.length() ?: 0)).map { i ->
 
 /** What the character creator offers (`Sosh.Character.catalog/0`). */
 data class Catalog(
-    val heads: List<String>,
+    val faces: List<String>,
     val hair: List<String>,
     val clothes: Map<String, List<String>>,
-    val parts: Map<String, Int>,
-    val maxFace: Int,
 ) {
     companion object {
         fun from(o: JSONObject?): Catalog {
             if (o == null) return default
             val cl = o.optJSONObject("clothes") ?: JSONObject()
-            val parts = o.optJSONObject("parts") ?: JSONObject()
             return Catalog(
-                strings(o.optJSONArray("heads")), strings(o.optJSONArray("hair")),
+                strings(o.optJSONArray("faces")), strings(o.optJSONArray("hair")),
                 cl.keys().asSequence().associateWith { strings(cl.optJSONArray(it)) },
-                parts.keys().asSequence().associateWith { parts.optInt(it) },
-                o.optInt("max_face", 12),
             )
         }
 
         val default = Catalog(
-            listOf("round", "square", "long", "bean"),
+            listOf("smirk", "angry", "sad", "happy", "deadpan"),
             listOf("none", "short", "tuft", "bob", "spikes", "long"),
             mapOf(
                 "top" to listOf("none", "tee", "jacket", "sweater"),
@@ -281,8 +276,6 @@ data class Catalog(
                 "shoes" to listOf("none", "shoes", "boots"),
                 "hat" to listOf("none", "cap", "beanie", "tophat"),
             ),
-            mapOf("eye" to 6, "brow" to 4, "mouth" to 6, "nose" to 4, "cheek" to 2, "mark" to 4),
-            12,
         )
     }
 }

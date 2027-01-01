@@ -89,7 +89,7 @@ class LiveServerTest {
 
         val all = ann.get("/me")
         assertEquals(annMe.handle, Me.from(all.getJSONObject("user")).handle)
-        assertTrue(Catalog.from(all.getJSONObject("catalog")).heads.contains("bean"))
+        assertTrue(Catalog.from(all.getJSONObject("catalog")).faces.contains("smirk"))
         assertTrue(bag(all.getJSONArray("bag")).filterNotNull().any { it.item == "wood" })
 
         val servers = (0 until all.getJSONArray("servers").length()).map { Server.from(all.getJSONArray("servers").getJSONObject(it)) }

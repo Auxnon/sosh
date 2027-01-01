@@ -40,7 +40,7 @@ release builds only allow https.
 | `ui/MediaView.kt` | pictures in messages (Coil; gifs and animated webp move, tap one for it large) and shared Petrichor64 carts: press Play and it runs in the chat, in a web view of its own on the server's fenced `/play/<key>` page, with no token, no storage and nothing loaded but the engine and that cart |
 | `ui/Pockets.kt` | the pockets over the world, dragging to sort them or onto the chat (`PocketDrag`) |
 | `ui/Screens.kt` | server list (join or ask), friends, the pockets page, members and moderation, server settings |
-| `ui/CreatorScreen.kt` | the character creator: a front view drawn on a canvas, face sprites dragged into place |
+| `ui/CreatorScreen.kt` | the character creator: a front view drawn on a canvas to the game model's measures, with the faces from `client/faces` |
 | `ui/GameWeb.kt` | what the world and the book screen share: `gameWebView` (the web view of the server's game page, its user agent marks, navigation kept on the server's origin), `SoshHost` (the page's calls to the app), `soshCall` (the app's calls to the game, arguments JSON-encoded) and the book's search field |
 | `ui/BookScreen.kt` | the blueprints book on its own, from the server rail: the game in book mode in a web view, the search field over it |
 | `ui/WorldPane.kt` | the world: the web game in a web view, and `Gamepad`, which hands a controller's buttons and sticks, and a keyboard's keys, to it |

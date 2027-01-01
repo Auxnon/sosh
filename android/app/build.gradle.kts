@@ -60,6 +60,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // the game's own faces, for the character creator
+    sourceSets["main"].assets.srcDir("../../client/faces")
+
     buildFeatures {
         compose = true
         buildConfig = true
