@@ -36,8 +36,40 @@ use crate::state::{GameCart, State};
 /// The world's key while it's the sign-in page's backdrop.
 const BACKDROP: &str = "backdrop";
 
-/// What the engine renders into, and egui samples like its own pictures.
+/// What the engine renders into: its shaders work in linear light and leave
+/// the encoding to the texture.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
+/// The engine's picture as egui wants it. egui works on encoded colours, so
+/// sampling the engine's sRGB texture itself would decode them, and the world
+/// comes out far too dark. This holds the same bytes in a plain texture.
+struct Shown {
+    tex: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+
+impl Shown {
+    fn new(gpu: &HostGpu, of: &wgpu::TextureView) -> Shown {
+        let tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("the game, for egui"),
+            size: of.texture().size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let view = tex.create_view(&Default::default());
+        Shown { tex, view }
+    }
+
+    fn copy(&self, gpu: &HostGpu, from: &wgpu::TextureView) {
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        enc.copy_texture_to_texture(from.texture().as_image_copy(), self.tex.as_image_copy(), self.tex.size());
+        gpu.queue.submit([enc.finish()]);
+    }
+}
 
 /// Where one instance shows, and whether it has the keys. Set by the UI.
 #[derive(Default)]
@@ -89,7 +121,9 @@ impl Spot {
 struct Slot {
     inst: Instance,
     tex: egui::TextureId,
+    /// The engine's own texture, and the copy egui shows.
     view: wgpu::TextureView,
+    shown: Shown,
     /// What it was made for: the world's session, or the cart's key.
     key: String,
     /// The server we last told the world to open.
@@ -262,8 +296,9 @@ impl Stages {
         let size = (r[2].round().max(1.0) as u32, r[3].round().max(1.0) as u32);
         let inst = Instance::new(&self.gpu, Options { cart, size, scale: self.scale, policy })?;
         let view = inst.texture().clone();
-        let tex = renderer.register_native_texture(&self.gpu.device, &view, wgpu::FilterMode::Nearest);
-        Ok(Slot { inst, tex, view, key, entered: None })
+        let shown = Shown::new(&self.gpu, &view);
+        let tex = renderer.register_native_texture(&self.gpu.device, &shown.view, wgpu::FilterMode::Nearest);
+        Ok(Slot { inst, tex, view, shown, key, entered: None })
     }
 
     fn drop_slot(&mut self, renderer: &mut egui_wgpu::Renderer, which: Which) {
@@ -441,7 +476,11 @@ fn run(
     let view = slot.inst.texture();
     if *view != slot.view {
         slot.view = view.clone();
-        renderer.update_egui_texture_from_wgpu_texture(&gpu.device, &slot.view, wgpu::FilterMode::Nearest, slot.tex);
+        slot.shown = Shown::new(gpu, &slot.view);
+        renderer.update_egui_texture_from_wgpu_texture(&gpu.device, &slot.shown.view, wgpu::FilterMode::Nearest, slot.tex);
+        slot.shown.copy(gpu, &slot.view);
+    } else if ticked {
+        slot.shown.copy(gpu, &slot.view);
     }
     for req in slot.inst.requests() {
         match req {
