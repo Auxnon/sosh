@@ -1,4 +1,4 @@
--- world — sky, spawn, and what lies far below the islands. The islands
+-- world — spawn, and what lies far below the islands. The islands
 -- themselves are server data (blocks.lua).
 
 -- Spawn height: the plaza floor's top, before any chunk has arrived.
@@ -7,7 +7,6 @@ GROUND_Z = 0
 BELOW_Z = -44
 
 function world_build()
-	world_sky()
 	world_ground()
 end
 
@@ -20,22 +19,6 @@ function world_ground()
 		local land = { "grass", "dirt", "path", "cliff", "moss", "sand", "meadow" }
 		local look = { look = "smooth" }
 		tileset("ground", land, look)
-	end
-end
-
-function world_sky()
-	-- vertical gradient, dusk blue to pale at the horizon
-	local h = sky.h
-	local steps = 24
-	for i = 0, steps - 1 do
-		local t = i / (steps - 1)
-		local r = flr(U.lerp(70, 196, t))
-		local g = flr(U.lerp(110, 216, t))
-		local b = flr(U.lerp(170, 232, t))
-		local col = { r, g, b }
-		local y0 = flr(i * h / steps)
-		local y1 = flr((i + 1) * h / steps) + 1
-		sky:rect(0, y0, sky.w, y1 - y0, col)
 	end
 end
 

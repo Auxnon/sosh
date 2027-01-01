@@ -69,7 +69,6 @@ function Wild.init()
 	Wild.stale = nil
 	if Wild.on then
 		Wild.on = false
-		Wild.mood()
 		CAM.alt = Wild.alt_was or CAM.alt
 	end
 	Wild.on = false
@@ -82,7 +81,6 @@ function Wild.sync(w)
 		return
 	end
 	Wild.on = true
-	Wild.mood()
 	Wild.alt_was = CAM.alt
 	CAM.alt = math.min(CAM.alt, WILD_ALT)
 	Wild.max = w.max or 100
@@ -101,23 +99,24 @@ function Wild.sync(w)
 	end
 end
 
--- Mist and a dim sky in the wilderness, clear blue anywhere else.
-function Wild.mood()
-	if Wild.on then
-		sky:rect(0, 0, sky.w, sky.h, MIST)
-		Wild.mist()
-	else
-		world_sky()
-		fog({ dist = 0 })
-	end
+-- The mist's colour by the time of day, which is the sky's here too.
+function Wild.mist_color()
+	local by = 0.3 + 0.7 * Light.level
+	local r = MIST[1] * by
+	local g = MIST[2] * by
+	local b = MIST[3] * by
+	local c = { r, g, b }
+	return c
 end
 
 -- The mist stays as far past us however far back the camera is.
 function Wild.mist()
 	Wild.mist_at = CAM.dist
-	local r = MIST[1] / 255
-	local g = MIST[2] / 255
-	local b = MIST[3] / 255
+	local c = Wild.mist_color()
+	-- fog is mixed in linear light: this makes it the sky's own colour
+	local r = (c[1] / 255) ^ 2.2
+	local g = (c[2] / 255) ^ 2.2
+	local b = (c[3] / 255) ^ 2.2
 	local col = { r, g, b }
 	local f = {}
 	f.color = col

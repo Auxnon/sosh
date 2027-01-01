@@ -10,7 +10,8 @@ client/
   scripts/   Lua (silt): main (app, network), tools (keys, pointer), hud, phx,
              avatar, world, blocks, farm, carry, furniture, ships (and
              helpers), wild (the wilderness), woods (trees, rocks, mushrooms,
-             sails: blocks drawn as models), bag, ui, util
+             sails: blocks drawn as models), light (the sun, sky and haze by
+             the time of day), bag, ui, util
   assets/    generated models (.glb) and tile textures
   faces/     the players' faces, 128x96 pngs: edit them in any paint program,
              then `just assets`
@@ -382,7 +383,9 @@ Inside a server, the client also joins two channels for its universe:
   (`id`, `x`, `y`, `z`, `heading`, `woolly`), furniture, blueprints left
   from before recipes (`sites`), ships, helpers, who holds what (and
   whether it pins them), which sides lead to another universe (`open`),
-  and what lies below (`kind`). It also carries your `bag` and the
+  and what lies below (`kind`). `day` is the time of day: `at` milliseconds
+  into one `length` long, counted on from there by the client. It also
+  carries your `bag` and the
   `catalog`: items, furniture kinds (each with its `recipe` and whether
   it's a `station`), `recipes` (steps: `id`, `inputs`, `outputs`,
   `station` or nil for a hand step, `gesture`, whether it takes a
@@ -601,6 +604,10 @@ call that waits.
   wilderness too. One `mod()` mesh per 16x16 column, made again shortly after
   its blocks change, one a frame (about 5 ms each on a desktop).
   `Lawn.lift(x, y, z)` is how far feet are drawn up on it.
+- **Light** (`scripts/light.lua`): the engine has one sun (`lum`), a shadow map
+  (`shdw`) and haze (`fog`), all in linear light; a colour over 1 is read as
+  out of 255. The shadow map is coarse on purpose: a finer one shows the gaps
+  between the lawn's pieces.
 - **Load order:** script load order isn't guaranteed, so top level only
   defines things and everything runs from `main()`.
 - **JSON nulls vanish:** the decoder drops nulls from arrays and closes the

@@ -73,6 +73,8 @@ defmodule SoshWeb.ActionChannelTest do
       subscribe_and_join(socket, SoshWeb.ActionChannel, "actions:0,0", %{"name" => "builder"})
 
     assert %{universe: [0, 0], kind: "sea", open: [true, false, false, false]} = reply
+    assert %{at: at, length: 900_000} = reply.day
+    assert at in 0..899_999
     assert count(reply.bag, "wood") == 24
     assert [%{name: "Porter"}, %{name: "Hob"}] = reply.helpers
     assert [%{pilot: nil, blocks: [[_, _, _, _] | _]}] = reply.ships

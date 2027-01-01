@@ -140,6 +140,7 @@ function loop()
 	else
 		world_frame()
 	end
+	Light.update()
 	Web.update()
 	send_camera()
 end
@@ -147,10 +148,8 @@ end
 -- The engine calls this when the window changes size, which stretches or
 -- wipes the sky: paint it again.
 function draw()
-	if APP ~= nil and Wild.on then
-		sky:rect(0, 0, sky.w, sky.h, MIST)
-	else
-		world_sky()
+	if APP ~= nil then
+		Light.paint(true)
 	end
 end
 
@@ -429,6 +428,9 @@ function bind_actions(ch)
 		Blocks.wanted = {}
 		APP.fetch_tick = 0
 		APP.kind = reply.kind or "sea"
+		if reply.day ~= nil then
+			Light.sync(reply.day)
+		end
 		world_below(APP.kind)
 		APP.open = reply.open or {}
 		-- what there is, and what's in our bag

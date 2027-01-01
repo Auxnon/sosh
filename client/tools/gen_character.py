@@ -368,9 +368,9 @@ CLEAR = (0.5, 0.25)  # plain: coloured by `lit`
 
 
 def lit(n):
-    """Where on a texture's ramp (`ramp`) a surface facing `n` is: the world's
-    light is flat, so the soft shade that makes these round is painted on,
-    lightest above and in front, for the body as it stands at rest."""
+    """Where on a texture's ramp (`ramp`) a surface facing `n` is: the
+    world's light does most of the shading; this little, painted on for the
+    body as it stands at rest, keeps it round where the sun doesn't reach."""
     s = 0.5 + 0.34 * n[2] + 0.16 * n[0]
     return (0.02 + 0.96 * min(max(s, 0), 1), 0.1)
 
@@ -380,7 +380,7 @@ def ramp(w=32, h=4):
     for x in range(w):
         t = x / (w - 1)
         # cooler in the shade
-        c = tuple(round(lo + (255 - lo) * min(1, t * 1.25)) for lo in (150, 142, 160))
+        c = tuple(round(lo + (255 - lo) * min(1, t * 1.25)) for lo in (222, 218, 228))
         for y in range(h if h < 16 else h // 2):
             im.putpixel((x, y), c + (255,))
     return im
@@ -787,7 +787,8 @@ FACE_EL = math.pi * 3 / RINGS
 
 
 def face():
-    grown = tuple(r + 0.004 for r in HEAD_R)
+    # clear of the head by enough that depth tells them apart from afar
+    grown = tuple(r + 0.012 for r in HEAD_R)
     return Mesh().add(globe(
         HEAD, grown,
         uv=lambda az, el: (0.5 + az / FACE_AZ / 2, 0.5 - el / FACE_EL / 2),

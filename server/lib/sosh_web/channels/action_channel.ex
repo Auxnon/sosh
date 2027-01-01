@@ -33,6 +33,7 @@ defmodule SoshWeb.ActionChannel do
         |> Map.put(:bag, Players.bag_json(Players.bag(name)))
         |> Map.put(:wallet, Players.wallet(name))
         |> Map.put(:catalog, Universe.catalog())
+        |> Map.put(:day, Sosh.Daylight.now())
 
       {:ok, reply, socket |> assign(:universe, u) |> assign(:name, name)}
     else
