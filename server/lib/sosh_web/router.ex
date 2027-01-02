@@ -157,6 +157,7 @@ defmodule SoshWeb.Router do
     pipe_through :browser
     # get "/assets/*path", :not_found
     get "/privacy", PageController, :privacy
+    get "/call", PageController, :call_page
     get "/download", PageController, :download
     get "/*path", PageController, :index
   end

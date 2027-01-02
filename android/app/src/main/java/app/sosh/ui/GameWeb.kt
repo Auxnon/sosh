@@ -44,16 +44,21 @@ import org.json.JSONObject
 /**
  * What the game's page can say to the app: `SoshHost.call(name, argsJson)`
  * (client/web/bridge.js, from the cart's own calls). Pages see it as a
- * global, so it takes only the names the book and paintings use (`book`;
- * `pick_picture`, which only ever opens the phone's own picker) and ignores
- * the rest; whatever it takes goes to the UI thread.
+ * global, so it takes only the names the book, paintings and calls use
+ * (`book`; `pick_picture`, which only ever opens the phone's own picker;
+ * `call_want`, whose faces to send from a call we're in) and ignores the rest; whatever it takes goes to the UI thread.
  */
-class SoshHost(private val onPick: () -> Unit = {}, private val onBook: (Boolean) -> Unit) {
+class SoshHost(private val onPick: () -> Unit = {}, private val onWant: (List<String>) -> Unit = {}, private val onBook: (Boolean) -> Unit) {
     private val ui = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
     fun call(name: String, argsJson: String) {
         if (name == "pick_picture") { ui.post { onPick() }; return }
+        if (name == "call_want") {
+            val list = try { JSONArray(argsJson).optString(0) } catch (e: Exception) { return }
+            ui.post { onWant(list.split(',').filter { it.isNotEmpty() }) }
+            return
+        }
         if (name != "book") return // book_step and anything else: not ours (yet)
         val first = try { JSONArray(argsJson).optString(0) } catch (e: Exception) { return }
         when (first) {

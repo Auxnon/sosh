@@ -455,6 +455,16 @@ function draw_buttons(L)
 		end
 		hud_next(L, P)
 	end
+	if Calls.can() then
+		local ctone = nil
+		if Calls.joined or #Calls.people > 0 then
+			ctone = "on"
+		end
+		if UI.button(Calls.label(), P.x, P.y, HUD_BTN_W, HUD_BTN_H, ctone) then
+			Calls.open(nil)
+		end
+		hud_next(L, P)
+	end
 	local pose_label = me:anim_name()
 	if Ships.piloted_by(APP.my_id) ~= nil then
 		pose_label = "let go"
@@ -793,6 +803,10 @@ function choice_made(kind, opt, data)
 			return
 		end
 		Station.finish_choice(opt, data)
+	elseif kind == "ring" then
+		if opt == "answer" then
+			Calls.open(data)
+		end
 	elseif kind == "wick" then
 		Wild.answer(opt)
 	elseif kind == "leap" then

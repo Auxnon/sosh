@@ -309,6 +309,7 @@ pub enum Icon {
     Back,
     Close,
     Book,
+    Phone,
 }
 
 impl Icon {
@@ -383,6 +384,13 @@ impl Icon {
             Icon::Close => {
                 p.line_segment([at(4.0, 4.0), at(16.0, 16.0)], s);
                 p.line_segment([at(16.0, 4.0), at(4.0, 16.0)], s);
+            }
+            Icon::Phone => {
+                // a handset, on its back
+                let t = Stroke::new(4.2 * u, c);
+                p.add(Shape::line(vec![at(4.0, 6.0), at(5.5, 11.0), at(9.0, 14.5), at(14.0, 16.0)], t));
+                p.line_segment([at(3.2, 5.5), at(7.0, 4.5)], t);
+                p.line_segment([at(14.5, 16.8), at(15.5, 13.0)], t);
             }
             Icon::Book => {
                 // open, from above: two pages bowed from the spine

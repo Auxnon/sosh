@@ -43,6 +43,7 @@ release builds only allow https.
 | `ui/CreatorScreen.kt` | the character creator: a front view drawn on a canvas to the game model's measures, with the faces from `client/faces` |
 | `ui/GameWeb.kt` | what the world and the book screen share: `gameWebView` (the web view of the server's game page, its user agent marks, navigation kept on the server's origin), `SoshHost` (the page's calls to the app), `soshCall` (the app's calls to the game, arguments JSON-encoded) and the book's search field |
 | `ui/BookScreen.kt` | the blueprints book on its own, from the server rail: the game in book mode in a web view, the search field over it |
+| `ui/CallPane.kt` | a voice or video call, over everything else, big or in a corner: the server's `/call` page in a web view of its own (`client/README.md`), which gets the microphone and camera as it asks for them, and only on our server's origin |
 | `ui/WorldPane.kt` | the world: the web game in a web view, and `Gamepad`, which hands a controller's buttons and sticks, and a keyboard's keys, to it |
 
 Item icons (`res/drawable-nodpi/item_*.png`) are the game's own block
@@ -100,6 +101,6 @@ The fonts are under the SIL Open Font License (`FONTS.md`).
   `BookScreen`: the same page with `sosh-book` (and no `sosh-enter`, so no
   world) in its user agent, which puts the game in book mode, the book
   the whole screen, and the search field over it. `SoshHost` takes only
-  `book`; `book_step` and anything else is ignored. Pages in these web
+  `book`, `pick_picture` and `call_want`; `book_step` and anything else is ignored. Pages in these web
   views can reach it, so they never leave the server's origin
   (`shouldOverrideUrlLoading`).

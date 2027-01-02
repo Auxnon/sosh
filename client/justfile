@@ -42,7 +42,7 @@ web-engine:
     mkdir -p {{static}}
     cp {{p64}}/web/dist/* {{static}}/
     # sosh's own page (a <petrichor-64> element) in place of the engine's stock one
-    cp web/index.html web/gamepad.js web/recover.js web/bridge.js web/bridge-worker.js web/play.js web/signin.js web/signin.css web/privacy.html web/download.html web/engine.json {{static}}/
+    cp web/index.html web/gamepad.js web/recover.js web/bridge.js web/bridge-worker.js web/play.js web/signin.js web/signin.css web/call.html web/call.js web/call.css web/privacy.html web/download.html web/engine.json {{static}}/
     mkdir -p {{static}}/fonts && cp ../android/app/src/main/res/font/*.ttf {{static}}/fonts/
     # the game's line to the page (bridge-worker.js) loads first in the VM worker
     perl -0pi -e 's#^#import "/bridge-worker.js";\n# unless /bridge-worker/' {{static}}/worker.js

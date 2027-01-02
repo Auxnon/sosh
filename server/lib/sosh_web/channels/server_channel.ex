@@ -1,12 +1,13 @@
 defmodule SoshWeb.ServerChannel do
   @moduledoc """
   `server:<id>`: a server's chat, for its members (`:chat`). The join
-  replies `%{server, messages}`, the latest messages.
+  replies `%{server, messages, call}`, the latest messages and the handles
+  of who's in its call (`Sosh.Calls`).
 
   Server -> client: `message` (a new message, gifts sealed), `gift` (a
   gift opened or taken back), `edited` `%{id, body, edited_at}`, `deleted`
   `%{id}`, `reactions` `%{id, reactions}`, `pins` `%{id, pins}`, `members`
-  (refetch them), and `removed` before the channel closes when you're no
+  (refetch them), `call` `%{place, people}` (who's in the call now), and `removed` before the channel closes when you're no
   longer a member.
 
   Client -> server: `post` {body, gift?: {item, count, to}} replying
@@ -24,7 +25,7 @@ defmodule SoshWeb.ServerChannel do
          {id, ""} <- Integer.parse(id),
          %{} = s <- Servers.get(id) || {:error, :no_such_server},
          true <- Servers.can?(s, me.id, :chat) || {:error, :forbidden} do
-      {:ok, %{server: Servers.public(s), messages: Chat.history({:server, s.id}, me)},
+      {:ok, %{server: Servers.public(s), messages: Chat.history({:server, s.id}, me), call: Sosh.Calls.handles("server:#{s.id}")},
        assign(socket, :server_id, s.id)}
     else
       {:error, why} -> {:error, %{reason: to_string(why)}}

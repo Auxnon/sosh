@@ -19,6 +19,7 @@
 --                        open it (/open <id>), you can take it back (/unsend)
 --   /edit text, /delete  change or remove your latest message
 --   /react +1|<3|lol|wow|sad|yay   on the latest message (again: off)
+--   /voice               this server's voice and video call
 --   /pin                 a sign of the latest message, for your bag
 --   /marbles [in | out n] how many in the wallet; bags of them into it, or
 --                        n out of it into the bag
@@ -185,6 +186,7 @@ function Account.bind_user(ch)
 		Account.refresh("friends")
 	end
 	ch.on["shelf"] = Paint.arrived
+	ch.on["calling"] = Calls.ring
 	ch.on["bag"] = function(p)
 		Bag.set(p.bag)
 	end
@@ -880,8 +882,13 @@ function Account.enter(s, u)
 		for i = 1, #list do
 			chat_message(list[i], true)
 		end
+		local now = {}
+		now.people = r.call
+		Calls.heard(now)
 		add_chat(nil, "in " .. s.name .. " (" .. universe_name(u) .. ")", C_OK)
 	end
+	Calls.reset()
+	SERVER.on["call"] = Calls.heard
 	SERVER.on["message"] = function(m)
 		chat_message(m, false)
 	end
@@ -1143,6 +1150,11 @@ function Account.command(text)
 	if cmd == "/call" then
 		local rest = text:match("^%S+%s+%S+%s+(.+)$") or ""
 		Account.call_book(words[2], rest)
+		return true
+	end
+	-- the server's voice and video call
+	if cmd == "/voice" then
+		Calls.open(nil)
 		return true
 	end
 	-- the book itself

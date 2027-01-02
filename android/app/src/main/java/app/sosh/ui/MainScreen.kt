@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Backpack
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Face
@@ -231,6 +232,10 @@ private fun Header(app: AppState, openDrawer: (() -> Unit)?, go: (Screen) -> Uni
                 null -> Text("sosh", color = Paper, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
+        if (app.place != null) IconPlastic(
+            Icons.Filled.Call, if (app.callPeople.isEmpty()) "call" else "join the call: ${app.callPeople.joinToString()}",
+            if (app.inCall || app.callPeople.isNotEmpty()) Tone.Green else Tone.Plastic,
+        ) { app.startCall() }
         if (app.place is Place.InServer) IconPlastic(Icons.Filled.Group, "members") { go(Screen.Members) }
     }
 }

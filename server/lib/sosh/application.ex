@@ -17,6 +17,7 @@ defmodule Sosh.Application do
       Sosh.Players,
       Sosh.Signs,
       Sosh.Embeds,
+      Sosh.Calls,
       # one Sosh.Sim per universe of the grid, by {gx, gy}
       {Registry, keys: :unique, name: Sosh.Sims},
       {DynamicSupervisor, name: Sosh.SimSup, strategy: :one_for_one},

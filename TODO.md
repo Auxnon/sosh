@@ -22,10 +22,24 @@ is built. To decide first:
 
 ## Calls (voice and video)
 
-Decided: straight between people (WebRTC), no media server. Phoenix channels
-only introduce them. Before the first call, a plain warning that the others
-can see your IP address, which has to be agreed to.
+Built: straight between people (WebRTC), no media server. Phoenix channels
+only introduce them. Before every call, a plain warning that the others can
+see your IP address, which has to be agreed to. (`client/web/call.js`,
+`Sosh.Calls`)
 
+- [ ] The warning comes up every time, since who's in a call changes. Or
+      should it remember, for DMs say?
+- [ ] Any member of a server can join its call, ten strangers on an open one
+      included. Should owners be able to turn calls off?
+- [ ] 8 people and 6 cameras at most: everyone sends to everyone.
+- [ ] Only DMs ring; a server's call just lights its button.
+- [ ] The desktop app opens calls in the browser, so portraits stay blank in
+      its world. A call of its own means a WebRTC stack, camera, codecs and
+      echo cancelling in Rust (str0m, cpal, opus, openh264).
+- [ ] Android stops the microphone soon after the app goes to the background.
+      Carrying on needs a foreground service with a notification.
+- [ ] Portraits are 60x45 in 64 colours, about six frames a second between
+      all of them.
 - [ ] TURN, a relay for pairs that can't connect directly. Left out for now:
       such a call fails and says so. When it's wanted: coturn on the live
       server, short-lived passes handed only to signed-in people joining a
@@ -106,6 +120,12 @@ the place to do it is in brackets.
       giant toadstools. Others? (`Theme` in isles.rs)
 
 ## To check on a device
+
+- [ ] A call between two real homes, and one with a phone on mobile data (the
+      likeliest not to connect without TURN). Only tried between two browsers
+      on one machine, with made-up cameras.
+- [ ] Calls in the Android app: the permission questions, the speaker, echo,
+      and the small box over the world. It's built but not run on a phone.
 
 - [ ] The new land and lawn on the web and on a phone: how smoothly it runs,
       above all just after arriving. Only seen in the desktop app.

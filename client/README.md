@@ -226,6 +226,10 @@ into cloth.
   stands on an easel; put it against a wall and it hangs there. Click it to
   pick one of your pictures or gifs, or to add a new one:
   it shows that for good, in the bag too, till you break it for its parts.
+  Pick **me, live** and it's your window instead: whoever's in a call with
+  you sees you on it, moving; to anyone else it's blank, with your name.
+- **call** (on the web; the apps have their own button) opens this server's
+  voice and video call over the game, and so does `/voice`.
 - **H**: holding one end of something heavy, ask your nearest golem for
   the other. Clicking it with the carry tool does the same.
 - **B**: take the helm you're standing at, or let go of it. At the helm,
@@ -287,6 +291,24 @@ and that turns a `conn` to `/sosh-bridge` into a channel to the page's
 (`scripts/web.lua`) sends it a cart to show and where, and a share ticket
 for the open chat (`user:<id>` `media_ticket`). The ticket can only post
 pictures into that one chat, for an hour; the page never sees the session.
+
+**Calls** are a page of their own, `/call` (`web/call.html`, `call.js`,
+`call.css`), the same for every client: a frame over the game on the web
+(`host.call("call_open", ticket)`, `scripts/calls.lua`), a web view in the
+Android app, the browser from the desktop app. Sound and pictures go straight
+between the people in it (WebRTC), so they can see each other's IP address:
+the page warns of it every time and does nothing, and the server tells nobody,
+till it's agreed to. The page never has the session, only a ticket from
+`user:<id>` `call_ticket` (`place`: `server:<id>` or `dm:<id>`), after the
+`#`, for that chat's calls alone. With it (`call_token`) its socket can join
+only `call:<place>` (`SoshWeb.CallChannel`), which passes the introductions
+along. Who's in a call is `call` in the chat's join reply and its `call`
+event; the first into a DM's call rings the other (`calling` on `user:<id>`).
+The page tells whoever holds it `joined`, `left`, and, for the portraits near
+us (`call_want`), `frame`: 60x45 in 64 set colours, a letter a pixel, which
+reach the game as `call_state` and `call_frame`. Browsers only give a page the
+microphone and camera over https (or on localhost).
+
 The same page is the book's bridge to the Android app. `soshCall(name, ...args)`
 calls a global function of the cart through the `<petrichor-64>` element's
 `call` (kept until the element is there): `book_open()`, `book_close()`,
@@ -436,11 +458,13 @@ Inside a server, the client also joins two channels for its universe:
     asks our golem for a hand. `golem_action` (`golem`, and `follow` or
     `pack`) tells it to follow or wait, or packs it up; its pockets are
     `stash_action`/`take_action` with its id as `furniture`. Someone carried sends `wiggle` (each move key
-    `paint_action` (`furniture`, `media`: a picture's key, ours) paints a
+    press) and gets free after enough wiggles in quick succession.
+  - `paint_action` (`furniture`, `media`: a picture's key, ours) paints a
     blank canvas for good. On `user:<id>`, `shelf` lists our pictures and
     `picture` (`key`) is one as the game paints it: `w`, `h`, `ms` a frame,
     `colors`, and `frames` of a letter a pixel (`0-9a-zA-Z-_`).
-    press) and gets free after enough wiggles in quick succession.
+    With `live: true` instead it becomes a `portrait`, whose `live` is our
+    handle: it shows us to whoever's in a call with us (below).
   - `door_action` (`furniture`) goes through a hyperdoor, or a room's way
     out (`hyperexit`), and replies where you land (`on`, `at`, `heading`).
     A hyperdoor leads into a pocket room: a ship with `pocket` (its

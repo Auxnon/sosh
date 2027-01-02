@@ -107,6 +107,27 @@ class AppState(context: Context, private val app: CoroutineScope) {
     var loadingOlder by mutableStateOf(false)
         private set
 
+    /** An open call: a ticket for its page (ui/CallPane.kt). */
+    data class Call(val ticket: String)
+
+    /** Someone ringing us in a DM. */
+    data class Ring(val place: String, val from: String)
+
+    var call by mutableStateOf<Call?>(null)
+        private set
+    /** Over the whole screen, or a small box in the corner. */
+    var callBig by mutableStateOf(true)
+    /** In it, past the warning. */
+    var inCall by mutableStateOf(false)
+        private set
+    var ringing by mutableStateOf<Ring?>(null)
+    /** Handles in the open chat's call. */
+    var callPeople by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** Whose small frames the world would like (its live paintings), and where they go. */
+    var callWant by mutableStateOf<List<String>>(emptyList())
+    var onCallFrame: ((String, Int, Int, String) -> Unit)? = null
+
     /** A line to show briefly (errors, confirmations). */
     var notice: String? by mutableStateOf(null)
 
@@ -411,6 +432,9 @@ class AppState(context: Context, private val app: CoroutineScope) {
         me = null
         place = null
         playing = null
+        endCall()
+        ringing = null
+        callPeople = emptyList()
         held = null
         bag = emptyList()
         wallet = 0
@@ -445,6 +469,7 @@ class AppState(context: Context, private val app: CoroutineScope) {
             val from = p.optJSONObject("from")?.optString("handle") ?: "someone"
             notice = "@$from sent you a gift"
         }
+        u.on("calling") { p -> if (!inCall) ringing = Ring(p.optString("place"), p.optString("from")) }
         u.on("removed") { p ->
             val id = p.optLong("server_id")
             if (place == Place.InServer(id)) open(null)
@@ -493,12 +518,13 @@ class AppState(context: Context, private val app: CoroutineScope) {
         playing = null
         messages.clear()
         members.clear()
+        callPeople = emptyList()
         val s = socket ?: return
         when (p) {
             null -> {}
             is Place.InServer -> {
                 val ch = s.channel("server:${p.id}")
-                ch.onJoin = { r -> setMessages(r.optJSONArray("messages")) }
+                ch.onJoin = { r -> setMessages(r.optJSONArray("messages")); calling(r.optJSONArray("call")) }
                 ch.onError = { r -> notice = Api.describe(r.optString("reason")) }
                 bindChat(ch)
                 ch.on("members") { loadMembers() }
@@ -510,7 +536,7 @@ class AppState(context: Context, private val app: CoroutineScope) {
                 attempt {
                     val r = api.get("/dms/${p.handle}/messages")
                     val ch = s.channel("dm:${r.getLong("conversation_id")}")
-                    ch.onJoin = { j -> setMessages(j.optJSONArray("messages")) }
+                    ch.onJoin = { j -> setMessages(j.optJSONArray("messages")); calling(j.optJSONArray("call")) }
                     bindChat(ch)
                     chat = ch
                     setMessages(r.optJSONArray("messages"))
@@ -521,6 +547,7 @@ class AppState(context: Context, private val app: CoroutineScope) {
 
     private fun bindChat(ch: PhoenixSocket.Channel) {
         ch.on("message") { m -> upsert(Message.from(m)) }
+        ch.on("call") { c -> calling(c.optJSONArray("people")) }
         ch.on("gift") { m -> upsert(Message.from(m), keepMine = true) }
         ch.on("deleted") { d -> messages.removeAll { it.id == d.optLong("id") } }
         ch.on("edited") { d ->
@@ -529,6 +556,39 @@ class AppState(context: Context, private val app: CoroutineScope) {
         ch.on("reactions") { d -> change(d.optLong("id")) { it.copy(reactions = Reaction.list(d.optJSONArray("reactions"))) } }
         ch.on("pins") { d -> change(d.optLong("id")) { it.copy(pins = d.optInt("pins")) } }
         ch.on("embeds") { d -> change(d.optLong("id")) { it.copy(embeds = Embed.list(d.optJSONArray("embeds"))) } }
+    }
+
+    // -- calls (Sosh.Calls): the call itself is a web page (ui/CallPane.kt)
+
+    private fun calling(a: JSONArray?) {
+        callPeople = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }
+    }
+
+    /** Open the call of `at` ("server:<id>", "dm:<id>"), or the open chat's. */
+    fun startCall(at: String? = chat?.topic) {
+        ringing = null
+        if (call != null) { callBig = true; return }
+        val u = user
+        if (at == null || u == null) { notice = "Not connected."; return }
+        u.push("call_ticket", JSONObject().put("place", at)) { status, r ->
+            if (status == "ok") { callBig = true; call = Call(r.getString("ticket")) } else notice = Api.describe(r.optString("reason"))
+        }
+    }
+
+    fun endCall() {
+        call = null
+        inCall = false
+        callWant = emptyList()
+    }
+
+    /** Word from the call's page (`CallHost`). */
+    fun callSaid(m: JSONObject) {
+        if (call == null) return
+        when (m.optString("say")) {
+            "joined" -> inCall = true
+            "left" -> { inCall = false; callWant = emptyList() }
+            "frame" -> onCallFrame?.invoke(m.optString("handle"), m.optInt("w"), m.optInt("h"), m.optString("px"))
+        }
     }
 
     private fun change(id: Long, f: (Message) -> Message) {

@@ -146,6 +146,10 @@ pub struct State {
 
     pub place: Option<Place>,
     chat_topic: Option<String>,
+    /// Handles in the open chat's call.
+    pub call_people: Vec<String>,
+    /// Someone ringing us in a DM: the place, who, and since when.
+    pub ringing: Option<(String, String, Instant)>,
     pub messages: Vec<Message>,
     /// Bumped when messages change, so the list scrolls to the newest.
     pub messages_gen: u64,
@@ -201,6 +205,8 @@ impl State {
             held: None,
             place: None,
             chat_topic: None,
+            call_people: Vec::new(),
+            ringing: None,
             messages: Vec::new(),
             messages_gen: 0,
             members: Vec::new(),
@@ -648,6 +654,8 @@ impl State {
     fn forget(&mut self) {
         self.socket = None;
         self.chat_topic = None;
+        self.call_people.clear();
+        self.ringing = None;
         self.me = None;
         self.place = None;
         self.world_server = None;
@@ -694,6 +702,7 @@ impl State {
                     if let Some(m) = response.get("messages") {
                         self.set_messages(Message::list(Some(m)));
                     }
+                    self.call_people = handles(response.get("call"));
                 }
             }
             Inbound::JoinFailed { topic, response } => {
@@ -727,6 +736,10 @@ impl State {
             "gift" => {
                 let from = p.pointer("/from/handle").and_then(Value::as_str).unwrap_or("someone").to_owned();
                 self.notify(&format!("@{from} sent you a gift"));
+            }
+            "calling" => {
+                let get = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+                self.ringing = Some((get("place"), get("from"), Instant::now()));
             }
             "removed" => {
                 let id = p.get("server_id").and_then(Value::as_i64).unwrap_or(-1);
@@ -767,6 +780,7 @@ impl State {
                 self.change(p, |m| m.embeds = es);
             }
             "members" => self.load_members(),
+            "call" => self.call_people = handles(p.get("people")),
             "removed" => {
                 self.open(None);
                 self.refresh_servers();
@@ -851,6 +865,7 @@ impl State {
         self.screen = Screen::Chat;
         self.messages.clear();
         self.members.clear();
+        self.call_people.clear();
         self.messages_gen += 1;
         if self.socket.is_none() {
             return;
@@ -941,6 +956,30 @@ impl State {
         if let Some(r) = left {
             r(self, "offline", &json!({"reason": "offline"}));
         }
+    }
+
+    /// Open the call of `place` ("server:<id>", "dm:<id>"), or the open
+    /// chat's, in the browser: the call is a web page (client/web/call.js),
+    /// and the camera and the echo cancelling are the browser's. The ticket
+    /// in the address is for that call alone, not our session.
+    pub fn start_call(&mut self, place: Option<String>) {
+        self.ringing = None;
+        let Some(place) = place.or_else(|| self.chat_topic.clone()) else {
+            self.notify("Not connected.");
+            return;
+        };
+        self.push_user(
+            "call_ticket",
+            json!({"place": place}),
+            Some(Box::new(|st, status, r| match r.get("ticket").and_then(Value::as_str) {
+                Some(t) if status == "ok" => {
+                    let url = format!("{}/call#{t}", st.api.base);
+                    st.ctx.open_url(egui::OpenUrl::new_tab(&url));
+                    st.notify("The call's in your browser.");
+                }
+                _ => st.notify(&describe(r.get("reason").and_then(Value::as_str).unwrap_or(""), None)),
+            })),
+        );
     }
 
     pub fn load_older(&mut self) {
@@ -1348,6 +1387,11 @@ impl State {
         }
         out
     }
+}
+
+/// A list of handles, as the server sends who's in a call.
+fn handles(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array).map(|a| a.iter().filter_map(|h| h.as_str().map(str::to_owned)).collect()).unwrap_or_default()
 }
 
 #[cfg(test)]

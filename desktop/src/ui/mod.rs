@@ -157,10 +157,39 @@ pub fn draw(root: &mut Ui, st: &mut State, v: &mut View) {
     }
 
     chat::dialogs(&ctx, st, v);
+    ring(&ctx, st);
     notice(&ctx, st);
 }
 
 /// The line to show briefly (errors, confirmations), on paper at the bottom.
+/// Someone calling us in a DM: for half a minute, answer or not.
+fn ring(ctx: &egui::Context, st: &mut State) {
+    let Some((place, from, since)) = st.ringing.clone() else { return };
+    if since.elapsed().as_secs() >= 30 {
+        st.ringing = None;
+        return;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_secs(1));
+    let modal = egui::Modal::new(Id::unique("ring")).frame(Frame::new().fill(PAPER).corner_radius(CornerRadius::same(24)).inner_margin(egui::Margin::same(20)));
+    let resp = modal.show(ctx, |ui| {
+        ui.set_width(320.0);
+        ui.label(RichText::new(format!("@{from} is calling")).font(font(EXTRA, 22.0)).color(INK));
+        ui.label(RichText::new("The call opens in your browser, and asks about your IP address before you join.").font(font(MEDIUM, 14.0)).color(INK_DIM));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if text_button(ui, "Answer", vec2(150.0, 46.0), Tone::Green).clicked() {
+                st.start_call(Some(place));
+            }
+            if theme::link(ui, "Not now").clicked() {
+                st.ringing = None;
+            }
+        });
+    });
+    if resp.should_close() {
+        st.ringing = None;
+    }
+}
+
 fn notice(ctx: &egui::Context, st: &State) {
     let Some(text) = st.notice().map(str::to_owned) else { return };
     Area::new(Id::unique("notice")).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -96.0)).order(Order::Tooltip).interactable(false).show(ctx, |ui| {

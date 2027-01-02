@@ -79,6 +79,9 @@ been clicked) goes to it.
 | `src/google.rs` | "Continue with Google": the browser, and the port it comes back to |
 | `src/ui/` | sign in (`auth`), the rail and its page (`drawer`), the open place (`chat`), the pages over it (`pages`), the book and its search (`book`) |
 
+Calls open in the browser (`State::start_call`): the server's `/call` page,
+with a ticket for that call alone (`client/README.md`).
+
 Pictures are shared with the picture button, or by dropping a file on the
 window.
 

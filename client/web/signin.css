@@ -80,3 +80,20 @@
   #signin .tag { margin-bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { #signin { transition: none; } }
+
+/* a call, over the game (bridge.js) */
+#sosh-call {
+  position: fixed; left: 12px; bottom: 12px; z-index: 15; width: min(560px, calc(100vw - 24px)); height: min(520px, calc(100vh - 24px));
+  display: flex; flex-direction: column; overflow: hidden; border-radius: 18px;
+  background: #241e4e; border: 3px solid #1a1540; box-shadow: 0 6px 24px rgba(0, 0, 0, .45);
+}
+#sosh-call.small { width: 300px; height: 250px; }
+#sosh-call .bar {
+  flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; cursor: move; touch-action: none; user-select: none;
+  font: 800 14px "sosh", system-ui, sans-serif; color: #fff4d6; background: #4d44a0;
+}
+#sosh-call .bar button {
+  padding: 4px 10px; border: 0; border-radius: 9px; cursor: pointer; font: 700 13px "sosh", system-ui, sans-serif; color: #fff; background: #3b3380;
+}
+#sosh-call .bar button:first-of-type { margin-left: auto; }
+#sosh-call iframe { flex: 1; width: 100%; min-height: 0; border: 0; }

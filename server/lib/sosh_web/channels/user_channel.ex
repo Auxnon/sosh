@@ -13,6 +13,8 @@ defmodule SoshWeb.UserChannel do
     * `hold` `%{item}` - the item in hand (nil for none), as one of the
       account's clients chose it, so the others (the app's pockets, the
       game) follow
+    * `calling` `%{place, from}` - someone began a call in your DM
+    * `shelf` `%{media}` - a picture of yours was kept
     * `removed` `%{server_id, universe}` - kicked or banned from a server
 
   Client -> server, replying `{:ok, ...}` or `{:error, %{reason}}`:
@@ -31,7 +33,9 @@ defmodule SoshWeb.UserChannel do
   {step, at}; see `Sosh.Players.clean_crafting/1`) -> {crafting} as saved,
   `craft` {step} (a hand step, or one at a station they're in reach of in
   a world, no stroke; `Sosh.Me.craft/2`) -> {step, item, n, score, how,
-  furniture, bag}, `logout`.
+  furniture, bag}, `shelf` -> {media} (your pictures), `picture` {key} ->
+  one as the game paints it (`Sosh.Media.small/1`), `media_ticket` and
+  `call_ticket` {place} -> {ticket}, `logout`.
   """
   use Phoenix.Channel
 
@@ -81,6 +85,10 @@ defmodule SoshWeb.UserChannel do
       _ -> {:error, %{reason: "forbidden"}}
     end
   end
+
+  # A ticket for the call page (client/web/call.js) to a chat's calls.
+  defp answer("call_ticket", %{"place" => place}, me, _),
+    do: wrap(Sosh.Calls.ticket(me, place), &%{ticket: &1, path: "/call"})
 
   defp answer("upload", %{"data" => b64} = p, me, _) when is_binary(b64) do
     case Base.decode64(b64, ignore: :whitespace) do

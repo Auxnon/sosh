@@ -72,10 +72,18 @@ fn header_bar(ui: &mut Ui, st: &mut State, v: &mut View, r: Rect, narrow: bool) 
                     }
                 }
             });
-            if in_server {
+            if st.place.is_some() {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if icon_button(ui, Icon::Group, Tone::Plastic, "members").clicked() {
+                    if in_server && icon_button(ui, Icon::Group, Tone::Plastic, "members").clicked() {
                         st.screen = Screen::Members;
+                    }
+                    let (tone, hint) = if st.call_people.is_empty() {
+                        (Tone::Plastic, "call".to_owned())
+                    } else {
+                        (Tone::Green, format!("join the call: {}", st.call_people.join(", ")))
+                    };
+                    if icon_button(ui, Icon::Phone, tone, &hint).clicked() {
+                        st.start_call(None);
                     }
                 });
             }

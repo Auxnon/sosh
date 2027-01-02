@@ -94,6 +94,18 @@ fun WorldPane(app: AppState, serverId: Long, shown: Boolean, visible: Boolean, b
         }
     }
 
+    // a call we're in (CallPane): its faces go on their paintings
+    LaunchedEffect(web, ready, app.inCall) {
+        if (ready) web?.soshCall("call_state", if (app.inCall) "joined" else "left")
+    }
+    DisposableEffect(web, shown) {
+        val w = web
+        val to: ((String, Int, Int, String) -> Unit)? =
+            if (w != null && shown) { who, x, y, px -> w.soshCall("call_frame", who, x, y, px) } else null
+        app.onCallFrame = to
+        onDispose { if (app.onCallFrame === to) app.onCallFrame = null }
+    }
+
     LaunchedEffect(web, shown) {
         val w = web ?: return@LaunchedEffect
         if (shown) {
@@ -131,7 +143,7 @@ fun WorldPane(app: AppState, serverId: Long, shown: Boolean, visible: Boolean, b
     Box(modifier.keepsTouches()) {
     AndroidView(
         factory = { ctx ->
-            gameWebView(ctx, app.serverUrl, "sosh-token/$token sosh-enter/$serverId", SoshHost({ if (!app.sharing) pickPicture.launch("image/*") }) { book.open = it }, { loaded++ }, { app.worldStopped = true }).apply {
+            gameWebView(ctx, app.serverUrl, "sosh-token/$token sosh-enter/$serverId", SoshHost({ if (!app.sharing) pickPicture.launch("image/*") }, { if (app.inCall) app.callWant = it }) { book.open = it }, { loaded++ }, { app.worldStopped = true }).apply {
                 // a drag on the world is the world's (turning the camera):
                 // this holds off Android views around us; keepsTouches holds
                 // off Compose's own gestures (the drawer's swipe)

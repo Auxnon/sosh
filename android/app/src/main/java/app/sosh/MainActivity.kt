@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,14 +32,19 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.gif.AnimatedImageDecoder
 import app.sosh.ui.BagScreen
+import app.sosh.ui.CallPane
 import app.sosh.ui.Centered
 import app.sosh.ui.ChatScreen
 import app.sosh.ui.CreatorScreen
 import app.sosh.ui.ExploreScreen
 import app.sosh.ui.FriendsScreen
 import app.sosh.ui.Gamepad
+import app.sosh.ui.Ink
+import app.sosh.ui.InkDim
+import app.sosh.ui.InkLink
 import app.sosh.ui.LogScreen
 import app.sosh.ui.MembersScreen
+import app.sosh.ui.Paper
 import app.sosh.ui.WorldScreen
 import app.sosh.ui.Screen
 import app.sosh.ui.ServerScreen
@@ -83,6 +90,22 @@ class MainActivity : ComponentActivity() {
                             Screen.Book -> BookScreen(app, back)
                             Screen.Log -> LogScreen(app, back)
                         }
+                    }
+                    if (app.me != null) CallPane(app)
+                    app.ringing?.let { r ->
+                        // it rings for a while, not for good
+                        LaunchedEffect(r) {
+                            delay(30_000)
+                            if (app.ringing == r) app.ringing = null
+                        }
+                        AlertDialog(
+                            onDismissRequest = { app.ringing = null },
+                            containerColor = Paper, titleContentColor = Ink, textContentColor = InkDim,
+                            title = { Text("@${r.from} is calling") },
+                            text = { Text("You'll be asked about your IP address before you join.") },
+                            confirmButton = { TextButton({ app.startCall(r.place) }) { Text("Answer", color = InkLink) } },
+                            dismissButton = { TextButton({ app.ringing = null }) { Text("Not now", color = InkDim) } },
+                        )
                     }
                     app.notice?.let { n ->
                         LaunchedEffect(n) {

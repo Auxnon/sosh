@@ -133,6 +133,84 @@
   }
   window.addEventListener("resize", place);
 
+  // -- a call over the game
+  //
+  // The game hands us a ticket (`host.call("call_open", ticket)`, calls.lua)
+  // and the call's own page (/call, call.js) goes in a frame of ours that can
+  // be moved and made big. It tells us when it's joined or left, and sends the
+  // small frames the game asked for (`call_want`), which go on to the game.
+  // In the Android app the call is the app's, so none of this happens there.
+
+  let call = null;
+
+  function openCall(t) {
+    if (call) {
+      call.box.classList.remove("small");
+      return;
+    }
+    if (!/^[A-Za-z0-9_.\-=]+$/.test(t)) return;
+    const box = document.createElement("div");
+    box.id = "sosh-call";
+    const bar = document.createElement("div");
+    const size = document.createElement("button");
+    const shut = document.createElement("button");
+    const f = document.createElement("iframe");
+    bar.className = "bar";
+    bar.textContent = "call";
+    size.textContent = "small";
+    shut.textContent = "close";
+    size.type = shut.type = "button";
+    f.title = "call";
+    f.allow = "camera; microphone; autoplay";
+    f.src = "/call#" + t;
+    size.onclick = () => {
+      size.textContent = box.classList.toggle("small") ? "big" : "small";
+    };
+    shut.onclick = closeCall;
+    bar.append(size, shut);
+    box.append(bar, f);
+    for (const e of ["keydown", "keyup", "wheel", "mousedown", "touchstart"]) box.addEventListener(e, (x) => x.stopPropagation());
+    // dragged by its bar, and never off the window
+    bar.onpointerdown = (e) => {
+      if (e.target !== bar) return;
+      const r = box.getBoundingClientRect();
+      const dx = e.clientX - r.left;
+      const dy = e.clientY - r.top;
+      bar.setPointerCapture(e.pointerId);
+      bar.onpointermove = (m) => {
+        box.style.left = Math.max(0, Math.min(innerWidth - r.width, m.clientX - dx)) + "px";
+        box.style.top = Math.max(0, Math.min(innerHeight - 40, m.clientY - dy)) + "px";
+      };
+      bar.onpointerup = bar.onpointercancel = () => (bar.onpointermove = null);
+    };
+    document.body.appendChild(box);
+    call = { box, f };
+  }
+
+  function closeCall() {
+    if (!call) return;
+    call.box.remove();
+    call = null;
+    soshCall("call_state", "left");
+  }
+
+  window.addEventListener("message", (e) => {
+    if (!call || e.origin !== location.origin || e.source !== call.f.contentWindow) return;
+    const m = e.data && e.data.soshCall;
+    if (!m) return;
+    if (m.say === "joined" || m.say === "left") soshCall("call_state", m.say);
+    else if (m.say === "frame") soshCall("call_frame", String(m.handle), m.w, m.h, String(m.px));
+  });
+
+  // What the game calls that's for this page, not an app around it.
+  function wished(name, args) {
+    if (name === "call_open") openCall(String(args[0] || ""));
+    else if (name === "call_want" && call) {
+      const want = String(args[0] || "").split(",").filter(Boolean);
+      call.f.contentWindow.postMessage({ soshWant: want }, location.origin);
+    }
+  }
+
   // -- sharing pictures and carts into the open chat
 
   function pick() {
@@ -245,7 +323,7 @@
     host.addEventListener("call", (e) => {
       const d = e.detail || {};
       const h = window.SoshHost;
-      if (!h || typeof h.call !== "function") return;
+      if (!h || typeof h.call !== "function") return wished(String(d.name), d.args || []);
       try {
         h.call(String(d.name), JSON.stringify(d.args || []));
       } catch (err) {}

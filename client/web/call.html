@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>sosh call</title>
+    <!-- A voice and video call (call.js), for whoever comes with a ticket
+         after the `#`: over the game on the web, in the Android app's own
+         web view, in the browser from the desktop app. -->
+    <link rel="stylesheet" href="/call.css" />
+  </head>
+  <body>
+    <main id="door" class="card" hidden>
+      <div class="warn" aria-hidden="true">!</div>
+      <h1>Everyone in this call will see your IP address</h1>
+      <p>
+        Calls on sosh go <b>straight from your device to theirs</b>, not through our server. That only works if each
+        of you knows the other's internet address.
+      </p>
+      <ul>
+        <li>Anyone in the call, or who joins it later, can read yours with the right tools.</li>
+        <li>It gives away roughly <b>where you are</b> (often your town) and your internet provider.</li>
+        <li>Somebody unkind could use it to knock your connection offline.</li>
+      </ul>
+      <p>Only join calls with people you'd trust with that. A VPN hides your real one.</p>
+      <p id="who" class="who"></p>
+      <p id="why" class="bad" role="alert" hidden></p>
+      <div class="row">
+        <button id="no" class="big plain" type="button">Not now</button>
+        <button id="yes" class="big go" type="button">I understand, join</button>
+      </div>
+      <p class="small">Your microphone and camera start off.</p>
+    </main>
+
+    <main id="call" hidden>
+      <div id="tiles"></div>
+      <p id="note" role="status" hidden></p>
+      <nav>
+        <button id="mic" type="button" aria-pressed="false"></button>
+        <button id="cam" type="button" aria-pressed="false"></button>
+        <button id="flip" type="button" hidden>flip</button>
+        <button id="leave" type="button" class="leave">leave</button>
+      </nav>
+    </main>
+
+    <main id="over" class="card" hidden>
+      <h1></h1>
+      <p></p>
+      <button id="again" class="big go" type="button" hidden>Join again</button>
+    </main>
+    <script src="/call.js"></script>
+  </body>
+</html>

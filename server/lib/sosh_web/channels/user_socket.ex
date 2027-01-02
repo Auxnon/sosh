@@ -9,6 +9,10 @@ defmodule SoshWeb.UserSocket do
   one the connection can only use
   `auth:lobby`, to sign in or up and get a token to reconnect with.
 
+  A call's page (client/web/call.js) connects with a ticket instead
+  (`call_token`, `Sosh.Calls`): signed out as far as everything else goes,
+  it can only join that one place's `call:` channel.
+
   Every connection also gets a fresh `user_id`: who it is in a universe
   (`Sosh.Sim`, `Sosh.Lobby`), since the same account could connect twice.
   """
@@ -20,11 +24,18 @@ defmodule SoshWeb.UserSocket do
   channel "dm:*", SoshWeb.DmChannel
   channel "room:*", SoshWeb.RoomChannel
   channel "actions:*", SoshWeb.ActionChannel
+  channel "call:*", SoshWeb.CallChannel
 
   @impl true
   def connect(params, socket, connect_info) do
     token = params["token"] || ua_token(connect_info[:user_agent])
     user = token && Sosh.Accounts.session_user(token)
+
+    call =
+      case user == nil && Sosh.Calls.redeem(params["call_token"]) do
+        {:ok, call} -> call
+        _ -> nil
+      end
 
     socket =
       socket
@@ -32,6 +43,7 @@ defmodule SoshWeb.UserSocket do
       |> assign(:user_id, UUID.uuid4())
       |> assign(:account, user)
       |> assign(:token, user && token)
+      |> assign(:call, call)
       |> assign(:caller, SoshWeb.ClientIP.from_connect_info(connect_info))
       |> assign(:enter, ua_enter(connect_info[:user_agent]))
       |> assign(:app, ua_token(connect_info[:user_agent]) != nil)
@@ -62,6 +74,7 @@ defmodule SoshWeb.UserSocket do
   # (`SoshWeb.Endpoint.broadcast("account:<id>", "disconnect", %{})`) closes them.
   @impl true
   def id(%{assigns: %{account: %{id: id}}}), do: "account:#{id}"
+  def id(%{assigns: %{call: {id, _}}}), do: "account:#{id}"
   def id(_), do: nil
 
   @doc "The signed-in account on a channel's socket, or nil."

@@ -26,6 +26,13 @@ config :sosh, :min_client,
   %{"android" => System.get_env("SOSH_MIN_ANDROID"), "desktop" => System.get_env("SOSH_MIN_DESKTOP")}
   |> Map.reject(fn {_, v} -> v in [nil, ""] end)
 
+# Calls go straight between people; a STUN server only tells each of them
+# their own address. Comma separated.
+config :sosh,
+       :stun,
+       (System.get_env("SOSH_STUN") || "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478")
+       |> String.split(",", trim: true)
+
 if url = System.get_env("SOSH_DOWNLOAD_URL"), do: config(:sosh, :download_url, url)
 
 if config_env() == :prod do

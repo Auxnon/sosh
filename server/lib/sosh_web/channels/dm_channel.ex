@@ -2,8 +2,8 @@ defmodule SoshWeb.DmChannel do
   @moduledoc """
   `dm:<conversation id>`: a direct conversation, for its two people (open
   one by handle with `user:<id>` `dm_open`). The join replies `%{with,
-  messages}`. Events and requests as `SoshWeb.ServerChannel`: `message`,
-  `gift`, `edited`, `deleted`, `reactions`; `post`, `history`, `edit`,
+  messages, call}`. Events and requests as `SoshWeb.ServerChannel`: `message`,
+  `gift`, `edited`, `deleted`, `reactions`, `call`; `post`, `history`, `edit`,
   `delete`, `react` (a DM can't be pinned).
   """
   use Phoenix.Channel
@@ -18,7 +18,7 @@ defmodule SoshWeb.DmChannel do
          true <- Chat.in_conversation?(c, me.id) || {:error, :forbidden} do
       other = Accounts.get_user(if c.a_id == me.id, do: c.b_id, else: c.a_id)
 
-      {:ok, %{with: User.public(other), messages: Chat.dm_history(c.id, me)},
+      {:ok, %{with: User.public(other), messages: Chat.dm_history(c.id, me), call: Sosh.Calls.handles("dm:#{c.id}")},
        assign(socket, :conversation_id, c.id)}
     else
       {:error, why} -> {:error, %{reason: to_string(why)}}
