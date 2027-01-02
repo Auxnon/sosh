@@ -531,6 +531,12 @@ def furniture_models():
     png = png_bytes(im)
     s = 1 / 16
 
+    def slant(foot, top, hx, hy, h):
+        """A leg from `foot` to `top` (x, y), `h` high, all in sixteenths."""
+        pos, u, idx = box(0, 0, hx * s, hy * s, 0.0, h * s, uv(0))
+        lean = lambda a, b, z: (a + (b - a) * z / (h * s)) * s
+        return [(x + lean(foot[0], top[0], z), y + lean(foot[1], top[1], z), z) for x, y, z in pos], u, idx
+
     def legs(x0, x1, y0, y1, z1, t):
         return [box(x, y, t, t, 0.0, z1, uv(0)) for x in (x0, x1) for y in (y0, y1)]
 
@@ -589,18 +595,19 @@ def furniture_models():
                 if (i, z) not in ((6, 0), (3, 20))
             ],
         ),
-        # a painting's easel: two legs and a prop behind, a ledge, a top bar
+        # a painting's easel: a tripod, two legs spread in front and one out
+        # behind, meeting over the picture; they lean clear of its back. Every
+        # corner is on a whole sixteenth, where the engine puts them anyway
         "painting": merge(
-            *[box(x * s, 0, 0.5 * s, 0.5 * s, 0.0, 17 * s, uv(0)) for x in (-5, 5)],
-            box(0, 4 * s, 0.5 * s, 0.5 * s, 0.0, 14 * s, uv(0)),
-            box(0, 2 * s, 0.5 * s, 2 * s, 13 * s, 14 * s, uv(0)),
-            box(0, -1 * s, 7 * s, 1.5 * s, 6 * s, 7 * s, uv(3)),
-            box(0, 0, 6 * s, 0.5 * s, 14 * s, 15 * s, uv(0)),
+            *[slant((x * 5.5, -0.5), (x * 0.5, 4.5), 0.5, 0.5, 21) for x in (-1, 1)],
+            slant((0, 7.5), (0, 4.5), 1, 0.5, 21),
+            box(0, 4.5 * s, 2 * s, 1.5 * s, 19 * s, 20 * s, uv(3)),
+            box(0, -0.5 * s, 7 * s, 1.5 * s, 6 * s, 7 * s, uv(3)),
         ),
         # and what stands on it while it's blank (scripts/paint.lua)
         "canvas": merge(
-            box(0, 0, 8 * s, 0.5 * s, 0.0, 12 * s, uv(0)),
-            box(0, -0.5 * s, 7 * s, 0.5 * s, 1 * s, 11 * s, uv(8)),
+            box(0, -0.5 * s, 8 * s, 0.5 * s, 0.0, 12 * s, uv(0)),
+            box(0, -1.5 * s, 7 * s, 0.5 * s, 1 * s, 11 * s, uv(8)),
         ),
         "lamp": merge(
             lathe([ring(0, 0, z, r) for z, r in ((0, 4 * s), (1 * s, 4 * s), (2 * s, 1 * s), (20 * s, 1 * s))], uv(0)),
