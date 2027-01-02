@@ -20,6 +20,18 @@ is built. To decide first:
 - [ ] How does the camera turn while you're aiming: two fingers only, or also
       a drag that starts on the sky?
 
+## Calls (voice and video)
+
+Decided: straight between people (WebRTC), no media server. Phoenix channels
+only introduce them. Before the first call, a plain warning that the others
+can see your IP address, which has to be agreed to.
+
+- [ ] TURN, a relay for pairs that can't connect directly. Left out for now:
+      such a call fails and says so. When it's wanted: coturn on the live
+      server, short-lived passes handed only to signed-in people joining a
+      call, a speed cap, a monthly cut-off and a billing alert. Count how many
+      calls fail first. It would also allow a "hide my IP" setting.
+
 ## The wilderness
 
 Built, with a guess wherever the idea left room. Each guess is easy to change;
