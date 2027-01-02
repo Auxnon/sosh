@@ -40,6 +40,9 @@ see your IP address, which has to be agreed to. (`client/web/call.js`,
       Carrying on needs a foreground service with a notification.
 - [ ] Portraits are 60x45 in 64 colours, about six frames a second between
       all of them.
+- [ ] On the web each portrait frame sends the engine's whole texture sheet
+      to the GPU again. Petrichor64's main already sends only what changed;
+      sosh gets it when its engine pin moves.
 - [ ] TURN, a relay for pairs that can't connect directly. Left out for now:
       such a call fails and says so. When it's wanted: coturn on the live
       server, short-lived passes handed only to signed-in people joining a
