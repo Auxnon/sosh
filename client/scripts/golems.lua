@@ -13,13 +13,15 @@
 Golem = {}
 
 GOLEM_SCALE = 4
--- how tall (tiles), how far apart the legs, how long a stride, how much it
--- rolls from foot to foot, and steps a tile walked
+-- All shorter than most of us (AV_HEIGHT). `size` is how much of its model's
+-- own size it's drawn at; the rest is at that full size: how tall (tiles),
+-- how far apart the legs, how long a stride, how much it rolls from foot to
+-- foot, and steps a tile walked
 GOLEMS = {
-	golem_clay = { name = "clay golem", h = 1.6, hip = 0.17, stride = 0.16, roll = 0.1, pace = 1.5 },
-	golem_porcelain = { name = "porcelain golem", h = 2, hip = 0.21, stride = 0.16, roll = 0.05, pace = 1.5 },
-	golem_stone = { name = "stone golem", h = 2, hip = 0.2, stride = 0.2, roll = 0.07, pace = 1 },
-	golem_metal = { name = "metal golem", h = 2, hip = 0.16, stride = 0.2, roll = 0.05, pace = 1.2 },
+	golem_clay = { name = "clay golem", size = 0.64, h = 1.6, hip = 0.17, stride = 0.16, roll = 0.1, pace = 1.5 },
+	golem_porcelain = { name = "porcelain golem", size = 0.58, h = 2, hip = 0.21, stride = 0.16, roll = 0.05, pace = 1.5 },
+	golem_stone = { name = "stone golem", size = 0.62, h = 2, hip = 0.2, stride = 0.2, roll = 0.07, pace = 1 },
+	golem_metal = { name = "metal golem", size = 0.6, h = 2, hip = 0.16, stride = 0.2, roll = 0.05, pace = 1.2 },
 }
 
 -- A body for avatar `av` (Avatar.spawn), in place of a Character.
@@ -28,7 +30,7 @@ function Golem.body(kind, x, y, z)
 	b.kind = kind
 	local look = GOLEMS[kind] or GOLEMS.golem_clay
 	b.look = look
-	local k = 1 / GOLEM_SCALE
+	local k = look.size / GOLEM_SCALE
 	local leg = kind .. "_leg"
 	local trunk = make(kind, x, y, z, k)
 	local left = make(leg, x, y, z, k)
@@ -40,7 +42,7 @@ function Golem.body(kind, x, y, z)
 	b.going = 0
 	-- what an avatar asks of a Character
 	b.k = 1
-	b.lift = look.h - AV_HEIGHT
+	b.lift = look.h * look.size - AV_HEIGHT
 	b.hat_h = 0
 	b.kill = Golem.kill
 	b.wear_face = Golem.nothing
@@ -62,11 +64,11 @@ function Golem.leg(e, b, av, z, side, step, up)
 	local h = av.heading
 	local c = cos(h)
 	local s = sin(h)
-	local fwd = step * b.look.stride * b.going
-	local out = side * b.look.hip
+	local fwd = step * b.look.stride * b.look.size * b.going
+	local out = side * b.look.hip * b.look.size
 	e.x = av.bx + c * fwd - s * out
 	e.y = av.by + s * fwd + c * out
-	e.z = z + up * 0.1 * b.going
+	e.z = z + up * 0.1 * b.look.size * b.going
 	e.rz = h
 end
 
@@ -75,7 +77,7 @@ function Golem.pose(av)
 	local b = av.char
 	local dt = U.dt or 0
 	local v = sqrt(av.bvx * av.bvx + av.bvy * av.bvy)
-	b.phase = b.phase + v * b.look.pace * math.pi * dt
+	b.phase = b.phase + v * b.look.pace / b.look.size * math.pi * dt
 	local want = U.clamp(v / 1.5, 0, 1)
 	b.going = b.going + (want - b.going) * U.clamp(dt * 8, 0, 1)
 	local a = b.phase
@@ -92,7 +94,7 @@ function Golem.pose(av)
 	t.z = z + breath + math.abs(c) * 0.04 * b.going
 	-- it swings its weight, turning a little with each step
 	t.rz = av.heading + s * b.look.roll * b.going
-	local hold = { av.bx, av.by, z + b.look.h, av.heading }
+	local hold = { av.bx, av.by, z + b.look.h * b.look.size, av.heading }
 	av.hold = hold
 end
 

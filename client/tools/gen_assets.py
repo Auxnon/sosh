@@ -1104,9 +1104,9 @@ def china():
     row(64, 96, 21, gold), row(64, 96, 20, gold)
     for y in (16, 17, 18, 19):
         row(64, 96, y, (pale, blue, deep, deep)[19 - y])
-    # an eye (64-80, 32-40): a ring like a little plate, a dark middle
+    # a hole for an eye (64-80, 32-40): the china's cut edge, then the dark inside
     eye = (64, 32, 80, 40)
-    for y, c in zip(range(32, 40), (deep, deep, deep, white, white, blue, blue, blue)):
+    for y, c in zip(range(32, 40), ((14, 18, 40, 255),) * 4 + ((96, 108, 140, 255), (150, 162, 192, 255), (196, 206, 226, 255), shade)):
         row(64, 80, y, c)
     # an arm and a leg (64-80 and 80-96, 40-56), a finger (80-96, 32-40)
     arm, leg, finger = (64, 40, 80, 56), (80, 40, 96, 56), (80, 32, 96, 40)
@@ -1123,10 +1123,43 @@ def porcelain_golem():
     s = 4 / 16
     im, at = china()
 
-    def spun(rows, part, cx, cy, cz, n=12, along=False, tall=1.0):
+    def pierced(quad, skin, r=1.15, deep=1.3):
+        """The flat face `quad` with a hole in it, the china's thickness
+        showing round its edge, and dark behind."""
+        mix = lambda a, b, t: tuple(p + (q - p) * t for p, q in zip(a, b))
+        half = lambda ps: [q for i in range(4) for q in (ps[i], mix(ps[i], ps[(i + 1) % 4], 0.5))]
+        mid = lambda ps: tuple(sum(c) / 4 for c in zip(*ps))
+        edge, edge_uv, c, c_uv = half(quad), half(skin), mid(quad), mid(skin)
+        a, b = ([q - p for p, q in zip(quad[x], quad[y])] for x, y in ((0, 1), (0, 3)))
+        # into the head: the way round is that of `spun`'s faces
+        inward = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+        d = math.sqrt(sum(x * x for x in inward))
+        inward = [x / d * deep * s for x in inward]
+        t = [r * s / math.dist(c, e) for e in edge]
+        rim = [mix(c, e, w) for e, w in zip(edge, t)]
+        rim_uv = [mix(c_uv, e, w) for e, w in zip(edge_uv, t)]
+        back = [tuple(p + q for p, q in zip(x, inward)) for x in rim]
+        u0, v0, u1, v1 = at["eye"]
+        tex = lambda y: ((u0 + u1) / 2 / im.width, (v0 + y) / im.height)
+        pos, uv, idx = [], [], []
+        for i in range(8):
+            j, m = (i + 1) % 8, len(pos)
+            pos += [edge[i], edge[j], rim[j], rim[i], rim[i], rim[j], back[j], back[i]]
+            uv += [edge_uv[i], edge_uv[j], rim_uv[j], rim_uv[i], tex(7.5), tex(7.5), tex(4.2), tex(4.2)]
+            for f in (m, m + 4):
+                idx += [f, f + 3, f + 2, f, f + 2, f + 1]
+        m = len(pos)
+        pos += back
+        uv += [tex(1)] * 8
+        for i in range(1, 7):
+            idx += [m, m + i + 1, m + i]
+        return pos, uv, idx
+
+    def spun(rows, part, cx, cy, cz, n=12, along=False, tall=1.0, holes=()):
         """Turned on a wheel: `rows` of (along the axis, radius[, how far the
         middle is moved over, up]), painted once round with `part`, its foot
-        on the first row. The axis is up, or `along` +X."""
+        on the first row. The axis is up, or `along` +X. `holes` are faces,
+        (row, side), with a round hole cut through to the dark."""
         u0, v0, u1, v1 = at[part]
         rows = [tuple(r) + (0, 0)[: 4 - len(r)] for r in rows]
         far = [0.0]
@@ -1146,27 +1179,34 @@ def porcelain_golem():
         for k in range(len(rings) - 1):
             for i in range(n):
                 j, m = (i + 1) % n, len(pos)
-                pos += [rings[k + 1][i], rings[k + 1][j], rings[k][j], rings[k][i]]
+                quad = [rings[k + 1][i], rings[k + 1][j], rings[k][j], rings[k][i]]
                 ua, ub = ((u0 + 0.1 + (u1 - u0 - 0.2) * w / n) / im.width for w in (i, i + 1))
-                uv += [(ua, v(far[k + 1])), (ub, v(far[k + 1])), (ub, v(far[k])), (ua, v(far[k]))]
+                skin = [(ua, v(far[k + 1])), (ub, v(far[k + 1])), (ub, v(far[k])), (ua, v(far[k]))]
+                if (k, i) in holes:
+                    hp, hu, hi = pierced(quad, skin)
+                    pos += hp
+                    uv += hu
+                    idx += [m + h for h in hi]
+                    continue
+                pos += quad
+                uv += skin
                 idx += [m, m + 3, m + 2, m, m + 2, m + 1]
         return pos, uv, idx
 
     parts = [
         spun(((6.5, 0), (6.5, 3.5), (8, 5.6), (10.5, 6.5), (12.8, 5.9), (14.4, 4.2), (15.2, 2.1), (17.6, 1.9)), "belly", 0, 0, 0, 14),
-        spun(((16.8, 0), (16.8, 3), (18, 5.4), (20.4, 6.6), (23.2, 6.6), (25.8, 5.1), (27.2, 2.6), (27.8, 1.8)), "head", 0, 0, 0, 14),
+        spun(((16.8, 0), (16.8, 3), (18, 5.4), (20.4, 6.6), (23.5, 6.6), (26.5, 5), (27.4, 2.6), (27.8, 1.8)), "head", 0, 0, 0, 14, holes=((4, 0), (4, 12))),
         # the lid: a stem, then out like a saucer
         spun(((27, 2.2), (29.2, 1.7), (29.8, 4), (30, 6.4), (30.8, 6.9), (31.7, 6.5), (32, 4), (32, 0)), "lid", -0.8, 0, 0, 14),
         # the spout: in at the waist, out to a lip, and back down inside it
-        spun(((4.5, 4.6), (6.6, 2.7), (8.2, 1.9, 0, -0.1), (9.6, 2.3, 0, -0.3), (10.8, 3.8, 0, -0.6), (11.5, 4.4, 0, -0.7), (11.2, 3.4, 0, -0.6), (9.4, 1.4, 0, -0.3), (9.2, 0, 0, -0.3)), "spout", 0, 0, 22.4, 12, True),
+        spun(((5, 2.8), (6.6, 2.5), (8.2, 1.9, 0, -0.1), (9.6, 2.3, 0, -0.3), (10.8, 3.8, 0, -0.6), (11.5, 4.4, 0, -0.7), (11.2, 3.4, 0, -0.6), (9.4, 1.4, 0, -0.3), (9.2, 0, 0, -0.3)), "spout", 0, 0, 21.9, 12, True),
     ]
     for y in (-1, 1):
-        parts.append(spun(((0, 1.5), (0.9, 1.4), (1.1, 0)), "eye", 4.9, y * 2.9, 25.2, 8, True))
-        parts.append(spun(((3.5, 1.7), (7, 1.3, 0, 0.1), (11, 1.1, 0, 0.5), (12.4, 1.6, 0, 0.6), (13.4, 1.2, 0, 0.6), (13.6, 0, 0, 0.6)), "arm", 0, y * 4.2, 12, 8, True))
+        parts.append(spun(((4, 1.2), (7, 0.9), (9.2, 0.8, 0, 0.3), (10, 1.1, 0, 0.4), (10.7, 0.8, 0, 0.4), (10.8, 0, 0, 0.4)), "arm", 0, y * 3.8, 11.8, 8, True))
         # three fingers: one up, two out
-        parts.append(spun(((0, 0.8), (2, 0.7), (2.8, 0)), "finger", 12.6, y * 4.2, 13.2, 6))
-        for over, up in ((-0.9, -0.5), (0.9, -0.5)):
-            parts.append(spun(((0, 0.7), (1.6, 0.7, over * 0.5, up), (2.4, 0, over * 0.7, up * 1.6)), "finger", 13, y * 4.2 + over, 12.4, 6, True))
+        parts.append(spun(((0, 0.6), (1.3, 0.5), (1.9, 0)), "finger", 10.1, y * 3.8, 12.9, 6))
+        for over in (-0.6, 0.6):
+            parts.append(spun(((0, 0.5), (1.1, 0.5, over * 0.5, -0.3), (1.7, 0, over * 0.7, -0.5)), "finger", 10.4, y * 3.8 + over, 12.1, 6, True))
     save_model("golem_porcelain", merge(*parts), im)
     save_model("golem_porcelain_leg", spun(((0, 0), (0.3, 0.8), (3, 1.3), (6, 1.6), (8, 1.4), (8, 0)), "leg", 0, 0, 0, 8), im)
 
