@@ -92,6 +92,9 @@ pub struct Spot {
     /// What its book shows (`book_step`): the recipe ("" on the index) and
     /// the spread.
     pub book_step: (String, i64),
+    /// The game asked for a picture off the disk, for a painting
+    /// (`pick_picture`); the UI takes it.
+    pub pick: bool,
 }
 
 impl Spot {
@@ -106,6 +109,7 @@ impl Spot {
             match (name.as_str(), args.as_slice()) {
                 ("book", [Arg::Str(s), ..]) => self.book_open = s == "open",
                 ("book_step", [Arg::Str(recipe), Arg::Num(spread), ..]) => self.book_step = (recipe.clone(), *spread as i64),
+                ("pick_picture", _) => self.pick = true,
                 _ => log::info!("the game calls {name} {args:?}"),
             }
         }
@@ -115,6 +119,7 @@ impl Spot {
     fn reset(&mut self) {
         self.book_open = false;
         self.book_step = (String::new(), 0);
+        self.pick = false;
     }
 }
 

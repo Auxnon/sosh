@@ -159,7 +159,7 @@ function hud_hit(x, y)
 	if Book.is_up() then
 		return true
 	end
-	if Choice.hit(x, y) or Station.over(x, y) or Heavy.hit(x, y) then
+	if Choice.hit(x, y) or Paint.hit(x, y) or Station.over(x, y) or Heavy.hit(x, y) then
 		return true
 	end
 	local L = hud_layout()
@@ -332,6 +332,7 @@ function draw_hud()
 		elseif L.hint and not APP.typing then
 			UI.text(L.hint_text, PAD * 2, L.chat_bottom + PAD + 1, "FFFFFF70")
 		end
+		Paint.draw()
 		Choice.draw()
 	elseif book then
 		Choice.draw()

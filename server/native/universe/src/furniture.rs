@@ -143,6 +143,17 @@ pub const KINDS: &[Kind] = &[
         carriers: 1,
         itemizable: true,
     },
+    // a canvas: blank till somebody picks the picture it shows
+    // (`Sim::paint`), for good: the picture's id is kept in
+    // `Furniture::note` and its item is `painting:<id>`. It stands on an
+    // easel, or hangs where there's a wall behind it
+    Kind {
+        name: "painting",
+        size: (1, 1, 1),
+        slots: 0,
+        carriers: 1,
+        itemizable: true,
+    },
     // a bag of marbles set down (its item is `marbles:<n>`, the count kept
     // in `Furniture::note`); never built, and it packs back into a bag
     Kind {
@@ -302,10 +313,11 @@ impl Furniture {
         middle(&self.cells(), self.origin.2)
     }
 
-    /// The item it packs into: its kind's, or a sign's or a marble bag's own.
+    /// The item it packs into: its kind's, or a sign's, a marble bag's or a
+    /// painting's own.
     pub fn item(&self) -> String {
         match &self.note {
-            Some(n) if self.whole() => format!("{}:{n}", self.kind),
+            Some(n) if self.whole() || self.kind == "painting" => format!("{}:{n}", self.kind),
             _ => self.kind.clone(),
         }
     }

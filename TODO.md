@@ -48,6 +48,17 @@ Built, with guesses to confirm. (`server/native/universe/src/sim/golems.rs`)
       land or cross into another universe.
 - [ ] Porter and Hob are gone. Wick stays by the balloon, still a person.
 
+## Paintings
+
+Built, with guesses to confirm. (`client/scripts/paint.lua`)
+
+- [ ] 4 posts and 2 cloth, at the bench. Breaking gives three quarters back
+      as wood and wool.
+- [ ] Anyone in reach can paint a blank canvas, with their own pictures only.
+- [ ] Pictures show at 60 pixels across, in 64 colours; a gif keeps 12 frames.
+- [ ] A painting keeps its picture if the chat message it came from is deleted.
+- [ ] Nothing reports or hides a picture yet, other than breaking it.
+
 ## The wilderness
 
 Built, with a guess wherever the idea left room. Each guess is easy to change;

@@ -105,6 +105,8 @@ defmodule Sosh.Universe do
   def access(_u, _user), do: err()
   def pinned(_u, _user), do: err()
   def break_furniture(_u, _user, _on, _at, _target, _bag), do: err()
+  def paint(_u, _on, _at, _id, _picture), do: err()
+  def shrink_picture(_data, _side), do: err()
   def shear(_u, _at, _sheep, _bag), do: err()
 
   # Passwords (Argon2id, on dirty CPU schedulers): see `Sosh.Accounts`.

@@ -151,6 +151,14 @@ pub const ITEMS: &[ItemInfo] = &[
         block: None,
         furniture: Some("sign"),
     },
+    // a canvas; painted, it's held as `painting:<id>`, the picture's id
+    // (Sosh.Media), and only breaking it for its parts undoes that
+    ItemInfo {
+        name: "painting",
+        stack: 1,
+        block: None,
+        furniture: Some("painting"),
+    },
     // a bag of marbles, the money: a bag holds it as `marbles:<n>`, one bag
     // to a slot; set down, it's a bag of marbles in the world. Marbles kept
     // in a wallet aren't items at all (Sosh.Players)
@@ -259,6 +267,8 @@ pub const STARTER: &[(&str, u16)] = &[
 pub fn info(name: &str) -> Option<&'static ItemInfo> {
     let name = if sign_id(name).is_some() {
         "sign"
+    } else if picture_id(name).is_some() {
+        "painting"
     } else if marbles_in(name).is_some() {
         "marbles"
     } else if name == "marbles" {
@@ -325,6 +335,11 @@ pub fn room_for_marbles(slots: &[Slot]) -> u64 {
 /// The pin a `sign:<id>` item stands for.
 pub fn sign_id(name: &str) -> Option<u64> {
     name.strip_prefix("sign:")?.parse().ok()
+}
+
+/// The picture a `painting:<id>` item shows.
+pub fn picture_id(name: &str) -> Option<u64> {
+    name.strip_prefix("painting:")?.parse().ok()
 }
 
 /// The item a dug block becomes.

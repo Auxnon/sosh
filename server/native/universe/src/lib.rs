@@ -16,6 +16,7 @@ mod furniture;
 mod isles;
 mod items;
 mod map;
+mod picture;
 mod recipes;
 mod secret;
 mod ships;
@@ -218,12 +219,13 @@ fn furniture_term<'a>(env: Env<'a>, f: &Furniture) -> Term<'a> {
             ("helpers", helpers.encode(env)),
             ("sign", opt(env, note_of(f, "sign"))),
             ("marbles", opt(env, note_of(f, "marbles"))),
+            ("picture", opt(env, note_of(f, "painting"))),
             ("slots", slots(env, &f.slots)),
         ],
     )
 }
 
-/// A sign's pin id, or how many marbles a bag of them holds.
+/// A sign's pin id, a painting's picture, or how many marbles a bag of them holds.
 fn note_of(f: &Furniture, kind: &str) -> Option<u64> {
     if f.kind != kind {
         return None;
@@ -1467,6 +1469,39 @@ fn verify_password(password: String, hash: String) -> bool {
 fn no_user_verify(password: String) -> bool {
     secret::waste_time(&password);
     false
+}
+
+/// Put picture `picture` on the blank canvas `id`, for good: `:ok` or
+/// `{:error, reason}`.
+#[rustler::nif]
+fn paint<'a>(env: Env<'a>, u: Uni, on: u32, at: Feet, id: u32, picture: u64) -> NifResult<Term<'a>> {
+    Ok(match lock(&u)?.paint(on, at, id, picture) {
+        Ok(()) => ok().encode(env),
+        Err(e) => fail(env, e),
+    })
+}
+
+/// A picture's bytes, small enough to paint in the world (`picture.rs`):
+/// `%{w, h, ms, colors, frames}`, or nil if it can't be read.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn shrink_picture<'a>(env: Env<'a>, data: rustler::Binary, side: u32) -> Term<'a> {
+    // a decoder's own bug shouldn't be worse than a picture we can't read
+    let small = std::panic::catch_unwind(|| picture::shrink(data.as_slice(), side)).ok().flatten();
+    opt(
+        env,
+        small.map(|s| {
+            map(
+                env,
+                &[
+                    ("w", s.w.encode(env)),
+                    ("h", s.h.encode(env)),
+                    ("ms", s.ms.encode(env)),
+                    ("colors", s.colors.encode(env)),
+                    ("frames", s.frames.encode(env)),
+                ],
+            )
+        }),
+    )
 }
 
 rustler::init!("Elixir.Sosh.Universe");

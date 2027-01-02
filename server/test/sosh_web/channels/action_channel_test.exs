@@ -432,6 +432,37 @@ defmodule SoshWeb.ActionChannelTest do
       assert Players.bag("builder") |> Enum.find(&match?({"stone", _}, &1))
     end
 
+    test "a canvas takes one of our pictures, for good", %{actions: actions} do
+      me = actions.assigns.account
+      {:ok, other} = connect(SoshWeb.UserSocket, %{})
+      {:ok, _, theirs} = enter(other, "lifter")
+
+      # two red pixels
+      png =
+        Base.decode64!("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP8z8DAwMAAAAYIAQHLR3Z1AAAAAElFTkSuQmCC")
+
+      {:ok, mine} = Sosh.Media.store(me, png, "red.png")
+      {:ok, second} = Sosh.Media.store(me, png)
+      assert [%{key: _}, %{name: "red.png"}] = Sosh.Media.shelf(me)
+      assert {:ok, small} = Sosh.Media.small(mine.key)
+      assert {:ok, kept} = Sosh.Media.small(mine.key)
+      assert (small[:w] || small["w"]) == 60 and kept["h"] == 30
+
+      id = make(actions, "painting", [2, -2, 0])
+      paint = fn from, key -> push(from, "paint_action", %{"furniture" => id, "media" => key}) end
+
+      assert_reply(paint.(theirs, mine.key), :error, %{reason: :not_yours})
+      assert_reply(paint.(actions, mine.key), :ok)
+      key = mine.key
+      assert_broadcast("furniture", %{id: ^id, picture: %{key: ^key, w: 2, h: 1, animated: false}})
+      assert_reply(paint.(actions, second.key), :error, %{reason: "already_painted"})
+
+      # picked up, it's still that picture
+      ref = push(actions, "pick_up_action", %{"furniture" => id})
+      assert_reply(ref, :ok, %{how: "pocketed", bag: bag})
+      assert count(bag, "painting:#{mine.id}") == 1
+    end
+
     test "heavy furniture takes two; a golem can be one", %{actions: actions} do
       dresser = make(actions, "dresser", [2, -2, 0])
 

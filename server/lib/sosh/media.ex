@@ -99,19 +99,23 @@ defmodule Sosh.Media do
 
   @doc """
   A ticket letting whoever holds it share a picture or cart into `place`
-  (`{:server, id}` or `{:dm, id}`) as `user` for an hour, and nothing else.
+  (`{:server, id}` or `{:dm, id}`; `:shelf` only keeps it, for a painting)
+  as `user` for an hour, and nothing else.
   The game asks for one and hands it to the web page around it
   (client/web/bridge.js), which never sees the user's session.
   """
   def ticket(%User{id: id}, {kind, place_id}) when kind in [:server, :dm] and is_integer(place_id),
     do: Phoenix.Token.sign(SoshWeb.Endpoint, "media ticket", %{u: id, k: Atom.to_string(kind), p: place_id})
 
+  def ticket(%User{id: id}, :shelf),
+    do: Phoenix.Token.sign(SoshWeb.Endpoint, "media ticket", %{u: id, k: "shelf", p: 0})
+
   @doc "The user and place a ticket is for: `{:ok, user, place}` or an error."
   def redeem(ticket) when is_binary(ticket) do
     with {:ok, %{u: u, k: k, p: p}} <-
            Phoenix.Token.verify(SoshWeb.Endpoint, "media ticket", ticket, max_age: @ticket_age),
          %User{} = user <- Sosh.Accounts.get_user(u) || {:error, :signed_out} do
-      {:ok, user, {String.to_existing_atom(k), p}}
+      {:ok, user, if(k == "shelf", do: :shelf, else: {String.to_existing_atom(k), p})}
     else
       {:error, :expired} -> {:error, :expired}
       {:error, :signed_out} -> {:error, :signed_out}
@@ -157,6 +161,60 @@ defmodule Sosh.Media do
       size: m.size,
       name: m.name
     }
+  end
+
+  # -- paintings: pictures in the world
+
+  @small 60
+  @shelf 24
+
+  @doc "What a painting of medium `id` shows: `%{key, w, h, animated}`, or nil."
+  def picture(id) do
+    Repo.one(
+      from m in Medium,
+        where: m.id == ^id and m.kind == "image",
+        select: %{key: m.key, w: m.width, h: m.height, animated: m.animated}
+    )
+  end
+
+  @doc "The pictures `user` shared or kept, newest first, to paint a canvas with."
+  def shelf(%User{id: id}) do
+    Repo.all(
+      from m in Medium,
+        where: m.owner_id == ^id and m.kind == "image",
+        where: is_nil(m.name) or m.name != "preview",
+        order_by: [desc: m.id],
+        limit: @shelf
+    )
+    |> Enum.map(&view/1)
+  end
+
+  @doc """
+  Picture `key` small enough for the game to paint (`Universe.shrink_picture/2`:
+  `%{w, h, ms, colors, frames}`), worked out the first time it's asked for and
+  kept. `{:ok, small}` or `{:error, :no_such_media | :bad_media}`.
+  """
+  def small(key) when is_binary(key) do
+    case Repo.one(from m in Medium, where: m.key == ^key and m.kind == "image", select: {m.id, m.small}) do
+      nil -> {:error, :no_such_media}
+      {id, nil} -> make_small(id, key)
+      {_, small} -> {:ok, small}
+    end
+  end
+
+  def small(_), do: {:error, :no_such_media}
+
+  defp make_small(id, key) do
+    {_, data} = fetch(key)
+
+    case Sosh.Universe.shrink_picture(data, @small) do
+      nil ->
+        {:error, :bad_media}
+
+      small ->
+        Repo.update_all(from(m in Medium, where: m.id == ^id), set: [small: small])
+        {:ok, small}
+    end
   end
 
   # -- what the bytes are

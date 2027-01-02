@@ -120,6 +120,7 @@ pub const STEPS: &[Step] = &[
     step("sofa", &[("plank", 3), ("post", 2), ("cloth", 2)], 1, BENCH, Assemble),
     step("bookshelf", &[("plank", 5)], 1, BENCH, Assemble),
     step("lamp", &[("post", 2), ("cloth", 1)], 1, BENCH, Assemble),
+    step("painting", &[("post", 4), ("cloth", 2)], 1, BENCH, Assemble),
     step("wardrobe", &[("plank", 6), ("post", 2), ("stone", 1)], 1, BENCH, Assemble),
     step("bed", &[("plank", 1), ("post", 4), ("cloth", 3)], 1, BENCH, Assemble),
     step("door", &[("plank", 3)], 1, BENCH, Assemble),

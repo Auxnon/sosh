@@ -205,6 +205,22 @@ defmodule SoshWeb.ActionChannel do
     |> answer(socket)
   end
 
+  # Put one of our pictures (`media`, its key) on the blank canvas
+  # `furniture`, within reach: that's what it shows till it's broken.
+  def handle_in("paint_action", %{"furniture" => f, "media" => key}, socket)
+      when is_integer(f) and f >= 0 and is_binary(key) do
+    with %{} = me <- socket.assigns.account || {:error, "signed_out"},
+         {:ok, %{kind: "image"} = m} <- Sosh.Media.attachable(me, key),
+         {:ok, _} <- Sosh.Media.small(key),
+         :ok <- Sim.paint(u(socket), user(socket), f, m.id) do
+      {:reply, :ok, socket}
+    else
+      {:ok, _cart} -> {:error, "bad_media"}
+      e -> e
+    end
+    |> answer(socket)
+  end
+
   # Shear the sheep `sheep`, within reach: its wool into the bag (it grows
   # back). Replies {wool: how much, bag}.
   def handle_in("shear_action", %{"sheep" => id}, socket) when is_integer(id) and id >= 0 do

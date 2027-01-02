@@ -74,8 +74,12 @@ function Web.can_share()
 	return APP.web and Web.ticket ~= nil
 end
 
--- The chat we're in, as the server names places, or nil.
+-- Where a picture goes: the chat we're in, as the server names places, or
+-- nil.
 function Web.place()
+	if Paint.picker ~= nil then
+		return "shelf" -- a picture for a painting: kept, not posted
+	end
 	if APP.server ~= nil and APP.screen == "world" then
 		return "server:" .. tostring(APP.server.id)
 	end

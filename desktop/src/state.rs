@@ -1014,13 +1014,31 @@ impl State {
         );
     }
 
+    /// Keep a picture without posting it, for a painting: the game hears of it
+    /// from the server.
+    pub fn keep(&mut self, bytes: Vec<u8>, name: String) {
+        self.run(
+            move |api| api.upload(bytes, &name),
+            |st, r| {
+                if let Err(ApiError { message, .. }) = r {
+                    st.notify(&message);
+                }
+            },
+        );
+    }
+
     /// Share a file from disk.
     pub fn share_path(&mut self, path: &std::path::Path) {
+        self.read_path(path, Self::share);
+    }
+
+    /// Read a file off the disk, for `then`.
+    pub fn read_path(&mut self, path: &std::path::Path, then: fn(&mut Self, Vec<u8>, String)) {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "picture".into());
         match std::fs::metadata(path) {
             Ok(m) if m.len() > 8 * 1024 * 1024 => self.notify("That's over 8 MB."),
             Ok(_) => match std::fs::read(path) {
-                Ok(b) => self.share(b, name),
+                Ok(b) => then(self, b, name),
                 Err(_) => self.notify("Couldn't read that file."),
             },
             Err(_) => self.notify("Couldn't read that file."),

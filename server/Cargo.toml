@@ -4,9 +4,34 @@ resolver = "2"
 members = ["native/universe"]
 
 # Password hashing is slow on purpose, and unoptimised it's ~30x slower
-# still: dev and test builds of the NIF optimise these crates anyway.
+# still: dev and test builds of the NIF optimise these crates anyway, and
+# the ones that open pictures.
 [profile.dev.package.argon2]
 opt-level = 3
 
 [profile.dev.package.blake2]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.gif]
+opt-level = 3
+
+[profile.dev.package.image-webp]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[profile.dev.package.weezl]
 opt-level = 3

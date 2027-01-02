@@ -184,6 +184,7 @@ function Account.bind_user(ch)
 	ch.on["friends"] = function(p)
 		Account.refresh("friends")
 	end
+	ch.on["shelf"] = Paint.arrived
 	ch.on["bag"] = function(p)
 		Bag.set(p.bag)
 	end

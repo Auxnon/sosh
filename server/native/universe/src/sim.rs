@@ -1114,6 +1114,7 @@ impl Sim {
         f.on = on;
         f.note = items::sign_id(item)
             .map(|n| n.to_string())
+            .or_else(|| items::picture_id(item).map(|n| n.to_string()))
             .or_else(|| items::marbles_in(item).map(|n| n.to_string()));
         self.put_furniture(f);
         Ok(())
@@ -1210,6 +1211,28 @@ impl Sim {
             self.shut(pid, id, out);
         }
         Some(f)
+    }
+
+    /// Put picture `picture` on canvas `id`, within reach of `at` in frame
+    /// `on`: once, and for good.
+    pub fn paint(&mut self, on: u32, at: (f64, f64, f64), id: u32, picture: u64) -> R<()> {
+        let w = self.world_of(on, at).ok_or("no_such_ship")?;
+        let f = self.furniture.get(&id).ok_or("no_such_furniture")?;
+        if f.kind != "painting" {
+            return Err("not_a_canvas");
+        }
+        if f.note.is_some() {
+            return Err("already_painted");
+        }
+        if f.lifted || !f.grips.is_empty() {
+            return Err("in_use");
+        }
+        if dist(w, self.furniture_middle(f)) > REACH {
+            return Err("out_of_reach");
+        }
+        self.furniture.get_mut(&id).expect("found").note = Some(picture.to_string());
+        self.events.push(Event::Furniture(id));
+        Ok(())
     }
 
     /// Break furniture apart (dug): three quarters of what it was made of

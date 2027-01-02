@@ -9,7 +9,8 @@ defmodule SoshWeb.MediaController do
 
   `POST /api/media/shared?ticket=<t>` (no session: a ticket from
   `Sosh.Media.ticket/2`): the same, then posted as a message to the
-  ticket's chat. Answers `%{message}`. For the web page around the game.
+  ticket's chat (`%{message}`), or for a `:shelf` ticket only kept
+  (`%{media}`, and `shelf` pushed on `user:<id>`). For the web page around the game.
 
   `GET /media/<key>`: the file, cached forever (a key never changes what it
   points at). Served as the type its bytes say it is, never sniffed into
@@ -24,7 +25,12 @@ defmodule SoshWeb.MediaController do
   def create(conn, params) do
     case read_all(conn, Media.max_size()) do
       {:ok, bytes, conn} ->
-        reply(conn, Media.store(conn.assigns.user, bytes, params["name"]), &%{media: Media.view(&1)})
+        user = conn.assigns.user
+
+        reply(conn, Media.store(user, bytes, params["name"]), fn m ->
+          on_shelf(user, m)
+          %{media: Media.view(m)}
+        end)
 
       {:error, why, conn} ->
         error(conn, why)
@@ -35,13 +41,27 @@ defmodule SoshWeb.MediaController do
     with {:ok, user, place} <- Media.redeem(params["ticket"]),
          {:ok, bytes, conn} <- read_all(conn, Media.max_size()),
          {:ok, m} <- Media.store(user, bytes, params["name"]),
-         {:ok, msg} <- Sosh.Chat.post(user, place, %{"body" => "", "media" => m.key}) do
-      ok(conn, %{message: msg})
+         {:ok, done} <- share(user, place, m) do
+      ok(conn, done)
     else
       {:error, why, conn} -> error(conn, why)
       {:error, why} -> error(conn, why)
     end
   end
+
+  # for a painting: only kept, and the game told it's there
+  defp share(user, :shelf, m) do
+    on_shelf(user, m)
+    {:ok, %{media: Media.view(m)}}
+  end
+
+  defp share(user, place, m) do
+    with {:ok, msg} <- Sosh.Chat.post(user, place, %{"body" => "", "media" => m.key}),
+      do: {:ok, %{message: msg}}
+  end
+
+  # Their game, if it's asking what a painting shows, looks again.
+  defp on_shelf(user, m), do: SoshWeb.Endpoint.broadcast("user:#{user.id}", "shelf", %{media: Media.view(m)})
 
   defp read_all(conn, max, acc \\ []) do
     case Plug.Conn.read_body(conn, length: 1_000_000, read_length: 1_000_000) do

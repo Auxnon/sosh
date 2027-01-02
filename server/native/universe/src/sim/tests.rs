@@ -2123,3 +2123,24 @@ fn a_dead_owners_golems_drop_their_load() {
     assert!(golem(&s, id).golem.as_ref().unwrap().slots.iter().all(Option::is_none));
     assert!(s.furniture.values().any(|f| count(&f.slots, "meat") == 3));
 }
+
+#[test]
+fn a_canvas_is_painted_once_and_keeps_its_picture() {
+    let mut s = flat();
+    let mut b = items::empty(items::BAG_SLOTS);
+    items::add(&mut b, "painting", 1);
+    let p = (5, 5, 1);
+    s.place(0, p, "painting", 0, &mut b).unwrap();
+    let id = s.furniture_at(0, p).unwrap();
+    let near = (5.0, 4.0, 1.0);
+    assert_eq!(s.paint(0, (15.0, 15.0, 1.0), id, 7), Err("out_of_reach"));
+    s.paint(0, near, id, 7).unwrap();
+    assert_eq!(s.paint(0, near, id, 8), Err("already_painted"));
+    // into a bag and out again, it's still the same picture
+    assert_eq!(s.furniture[&id].item(), "painting:7");
+    assert_eq!(items::info("painting:7").unwrap().furniture, Some("painting"));
+    // for its parts, it's wood and wool, and no picture
+    s.break_furniture("a", id, &mut b).unwrap();
+    assert!(items::count(&b, "wood") > 0 && items::count(&b, "wool") > 0);
+    assert_eq!(items::count(&b, "painting:7"), 0);
+}

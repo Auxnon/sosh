@@ -316,6 +316,7 @@ function world_pointer(me)
 	local sheep = nil
 	local station = nil
 	local breakable = nil
+	local canvas = nil
 	local site = nil
 	local foe = nil
 	local keeper = false
@@ -385,6 +386,9 @@ function world_pointer(me)
 			elseif piece ~= nil and Recipes.is_station(piece.kind) then
 				station = piece
 				cell = hit.hit
+			elseif piece ~= nil and piece.kind == "painting" and not piece.lifted then
+				canvas = piece
+				cell = hit.hit
 			elseif piece ~= nil and Recipes.making[piece.kind] ~= nil and not piece.lifted then
 				breakable = piece
 				cell = hit.hit
@@ -408,8 +412,12 @@ function world_pointer(me)
 		elseif tool == "build" then
 			cell = hit.before
 			local info = Furn.item(APP.build_item)
+			APP.hang = nil
 			if info ~= nil and info.furniture ~= nil then
 				ghost = footprint(info.furniture, cell)
+				if info.furniture == "painting" and cell ~= nil then
+					APP.hang = Paint.rot_on(cell, hit.hit)
+				end
 			end
 		elseif tool == "plant" then
 			if on == nil then
@@ -470,6 +478,7 @@ function world_pointer(me)
 		sheep = nil
 		station = nil
 		breakable = nil
+		canvas = nil
 		site = nil
 		helm = false
 		rock = false
@@ -489,7 +498,7 @@ function world_pointer(me)
 		APP.aim = aim
 	end
 	-- hoisted: a call in the first argument miscompiles (SILT-BUGS.md #1)
-	local busy = box or use or station or breakable or site or sheep
+	local busy = box or use or station or breakable or canvas or site or sheep
 	local taken = helm or rock or shroom
 	local spot, spot_on = walk_spot(me, tool, hit, on, busy, taken)
 	Marker.hover(spot, spot_on)
@@ -566,6 +575,10 @@ function world_pointer(me)
 		end
 		if station ~= nil then
 			Station.open_piece(station)
+			return
+		end
+		if canvas ~= nil then
+			Paint.click(canvas)
 			return
 		end
 		if breakable ~= nil then
@@ -693,6 +706,10 @@ REASONS = {
 	hands_full = "your hands are full",
 	in_use = "someone has hold of it",
 	edge_of_the_world = "that's the edge of the world",
+	not_a_canvas = "that isn't a canvas",
+	already_painted = "it has its picture already",
+	bad_media = "that picture can't be read",
+	no_such_media = "that picture's gone",
 	not_yours = "it answers to someone else",
 	no_such_golem = "it's gone",
 	golem_hurt = "it's hurt: take it out of the wilderness first",
@@ -774,6 +791,11 @@ function place_action(cell, on)
 	local payload = cell_payload(cell, on)
 	payload.item = item
 	payload.rot = APP.rot
+	-- against a wall, a painting faces out from it
+	local info = Furn.item(item)
+	if info ~= nil and info.furniture == "painting" and APP.hang ~= nil then
+		payload.rot = APP.hang
+	end
 	act("place_action", payload, "place that", function(r)
 		if Bag.count(item) == 0 then
 			APP.build_item = Bag.placeable()[1]

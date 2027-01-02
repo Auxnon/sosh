@@ -628,6 +628,16 @@ class AppState(context: Context, private val app: CoroutineScope) {
         sharing = false
     }
 
+    /** Keep a picture from the phone without posting it: for a painting. */
+    fun keep(uri: Uri) = scope.launch {
+        sharing = true
+        attempt {
+            val (bytes, name) = withContext(Dispatchers.IO) { readShared(uri) }
+            if (bytes == null) notice = "That's over 8 MB." else api.upload(bytes, name)
+        }
+        sharing = false
+    }
+
     // Its bytes (null if over the server's 8 MB) and its file name.
     private fun readShared(uri: Uri): Pair<ByteArray?, String> {
         var name = "picture"

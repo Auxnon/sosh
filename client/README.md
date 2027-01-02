@@ -222,6 +222,10 @@ into cloth.
   porcelain, stone and metal ones need runes from a rune table, and a kiln.
   One that follows comes along everywhere, the wilderness included, where
   it can be killed: it leaves what it held and most of its parts.
+- **Paintings** are made blank at the bench. Put one on the floor and it
+  stands on an easel; put it against a wall and it hangs there. Click it to
+  pick one of your pictures or gifs, or to add a new one:
+  it shows that for good, in the bag too, till you break it for its parts.
 - **H**: holding one end of something heavy, ask your nearest golem for
   the other. Clicking it with the carry tool does the same.
 - **B**: take the helm you're standing at, or let go of it. At the helm,
@@ -432,6 +436,10 @@ Inside a server, the client also joins two channels for its universe:
     asks our golem for a hand. `golem_action` (`golem`, and `follow` or
     `pack`) tells it to follow or wait, or packs it up; its pockets are
     `stash_action`/`take_action` with its id as `furniture`. Someone carried sends `wiggle` (each move key
+    `paint_action` (`furniture`, `media`: a picture's key, ours) paints a
+    blank canvas for good. On `user:<id>`, `shelf` lists our pictures and
+    `picture` (`key`) is one as the game paints it: `w`, `h`, `ms` a frame,
+    `colors`, and `frames` of a letter a pixel (`0-9a-zA-Z-_`).
     press) and gets free after enough wiggles in quick succession.
   - `door_action` (`furniture`) goes through a hyperdoor, or a room's way
     out (`hyperexit`), and replies where you land (`on`, `at`, `heading`).

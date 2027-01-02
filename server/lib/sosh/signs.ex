@@ -1,9 +1,12 @@
 defmodule Sosh.Signs do
   @moduledoc """
-  What placed signs say. A sign is furniture whose `sign` is a pin's id
+  What placed signs say, and what paintings show. A sign is furniture whose `sign` is a pin's id
   (`Sosh.Social.Pin`); clients get it dressed (`dress/1`) as
   `%{id, author, body, at, server}` (`author` a handle, `server` the
   server's name), or `%{id, removed: true}` once the message is gone.
+
+  A painting is dressed too: its `picture`, a medium's id, becomes `%{key,
+  w, h, animated}`, or `%{removed: true}`.
 
   Furniture is broadcast often (lifted pieces move every tick), so what a
   pin says is kept in an ETS table, forgotten whenever any message is edited
@@ -27,7 +30,23 @@ defmodule Sosh.Signs do
 
   @doc "Furniture as the universe gives it, with a sign's text in place of its pin id."
   def dress(%{sign: id} = f) when is_integer(id), do: %{f | sign: text(id)}
+
+  # a painting: what picture `Sosh.Media` has by that id, never the id's own
+  # doing (ids can be guessed, keys can't)
+  def dress(%{picture: id} = f) when is_integer(id), do: %{f | picture: picture(id)}
   def dress(f), do: f
+
+  defp picture(id) do
+    case :ets.lookup(@table, {:picture, id}) do
+      [{_, p}] ->
+        p
+
+      [] ->
+        p = Sosh.Media.picture(id) || %{removed: true}
+        :ets.insert(@table, {{:picture, id}, p})
+        p
+    end
+  end
 
   @doc "What pin `id` says."
   def text(id) do

@@ -48,6 +48,7 @@ function Furn.init()
 	if Furn.pieces ~= nil then
 		for id, f in pairs(Furn.pieces) do
 			f.ent:kill()
+			Paint.gone(f)
 		end
 	end
 	if Furn.sites ~= nil then
@@ -98,7 +99,8 @@ function Furn.set_catalog(c)
 end
 
 -- What `item` is (the catalog's entry): a sign is `sign:<pin id>`, one of
--- a kind, but placed as any sign is; a bag of marbles `marbles:<n>`.
+-- a kind, but placed as any sign is; a painting with a picture is
+-- `painting:<its id>`; a bag of marbles `marbles:<n>`.
 function Furn.item(item)
 	if item == nil then
 		return nil
@@ -247,6 +249,8 @@ function Furn.set(p)
 	f.slots = p.slots or {}
 	-- a sign: what it says, {author, body, server} or {removed = true}
 	f.sign = p.sign
+	-- a painting: its picture, {key, w, h, animated}; nil while it's blank
+	f.picture = p.picture
 	-- a bag of marbles: how many
 	f.marbles = p.marbles
 	if f.ent == nil then
@@ -290,6 +294,7 @@ function Furn.gone(id)
 	end
 	Furn.unmap(f)
 	f.ent:kill()
+	Paint.gone(f)
 	Furn.pieces[id] = nil
 	for hid, fid in pairs(Furn.helper_holds) do
 		if fid == id then
@@ -418,8 +423,11 @@ function Furn.update()
 			Furn.carry(f)
 		elseif f.kind == "door" then
 			Furn.swing(f)
-		elseif f.on ~= nil then
+		elseif f.on ~= nil or f.kind == "painting" then
 			Furn.put(f.ent, f.on, f.origin, f.rot)
+		end
+		if f.kind == "painting" then
+			Paint.place(f)
 		end
 	end
 	for id, s in pairs(Furn.sites) do

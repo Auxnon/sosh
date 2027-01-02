@@ -216,6 +216,12 @@ defmodule Sosh.Sim do
   """
   def break_apart(u, user, name, target), do: call(u, {:break, user, name, target})
 
+  @doc """
+  `user` puts medium `id` on the blank canvas `furniture`, within reach, for
+  good. `:ok`.
+  """
+  def paint(u, user, furniture, id), do: call(u, {:paint, user, furniture, id})
+
   @doc "`user` shears sheep `id` into the bag. `{:ok, wool, bag}`."
   def shear(u, user, name, id), do: call(u, {:shear, user, name, id})
 
@@ -463,6 +469,14 @@ defmodule Sosh.Sim do
     result =
       with {:ok, on, at} <- frame_of(state, user),
            do: with_bag(name, &Universe.break_furniture(state.uni, user, on, at, target, &1))
+
+    reply(state, result)
+  end
+
+  defp act({:paint, user, furniture, id}, state) do
+    result =
+      with {:ok, on, at} <- frame_of(state, user),
+           do: Universe.paint(state.uni, on, at, furniture, id)
 
     reply(state, result)
   end

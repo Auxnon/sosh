@@ -645,7 +645,7 @@ fn composer(ui: &mut Ui, st: &mut State, v: &mut View) {
             .clicked()
             && !st.sharing
         {
-            pick_file(st);
+            pick_file(st, State::share);
         }
         let send_w = 44.0;
         let field_w = ui.available_width() - send_w - 6.0;
@@ -673,17 +673,18 @@ fn composer(ui: &mut Ui, st: &mut State, v: &mut View) {
 
 /// Ask for a picture (or a .game.png) to share. The dialog runs on a
 /// thread, except on macOS, where it must be on the main one.
-fn pick_file(st: &mut State) {
+/// What was picked goes to `then`.
+fn pick_file(st: &mut State, then: fn(&mut State, Vec<u8>, String)) {
     let dialog = || {
         rfd::FileDialog::new()
-            .set_title("Share a picture or a game")
+            .set_title("Pick a picture")
             .add_filter("Pictures and games", &["png", "jpg", "jpeg", "gif", "webp"])
             .pick_file()
     };
     #[cfg(target_os = "macos")]
     {
         if let Some(p) = dialog() {
-            st.share_path(&p);
+            st.read_path(&p, then);
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -691,7 +692,7 @@ fn pick_file(st: &mut State) {
         let picked = dialog();
         Box::new(move |st: &mut State| {
             if let Some(p) = picked {
-                st.share_path(&p);
+                st.read_path(&p, then);
             }
         })
     });
@@ -721,6 +722,10 @@ fn pane_bar(ui: &mut Ui, st: &mut State) {
 /// What floats over everything: a cart being played, a picture large, the
 /// present form.
 pub fn dialogs(ctx: &egui::Context, st: &mut State, v: &mut View) {
+    // the world wants a picture for a painting
+    if std::mem::take(&mut st.world.pick) {
+        pick_file(st, State::keep);
+    }
     if st.playing.is_some() {
         cart_window(ctx, st);
     }

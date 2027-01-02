@@ -7,6 +7,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +49,7 @@ import org.json.JSONObject
  *
  * Its page tells the app when the crafting book opens or closes (`SoshHost`,
  * client/web/bridge.js): `book` says so, and the search field sits over it.
+ * `pick_picture` asks for a picture off the phone, for a painting.
  *
  * It stays loaded while it's slid away (`shown` false), only paused, so
  * sliding it back is instant; once it's all the way out (`visible` false)
@@ -73,6 +76,9 @@ fun WorldPane(app: AppState, serverId: Long, shown: Boolean, visible: Boolean, b
     var size by remember { mutableStateOf(IntSize.Zero) }
     var loaded by remember { mutableStateOf(0) }
     var ready by remember { mutableStateOf(false) }
+
+    // a new picture for a painting: kept, and the game hears of it from the server
+    val pickPicture = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) app.keep(uri) }
 
     LaunchedEffect(web, loaded) {
         val w = web ?: return@LaunchedEffect
@@ -125,7 +131,7 @@ fun WorldPane(app: AppState, serverId: Long, shown: Boolean, visible: Boolean, b
     Box(modifier.keepsTouches()) {
     AndroidView(
         factory = { ctx ->
-            gameWebView(ctx, app.serverUrl, "sosh-token/$token sosh-enter/$serverId", SoshHost { book.open = it }, { loaded++ }, { app.worldStopped = true }).apply {
+            gameWebView(ctx, app.serverUrl, "sosh-token/$token sosh-enter/$serverId", SoshHost({ if (!app.sharing) pickPicture.launch("image/*") }) { book.open = it }, { loaded++ }, { app.worldStopped = true }).apply {
                 // a drag on the world is the world's (turning the camera):
                 // this holds off Android views around us; keepsTouches holds
                 // off Compose's own gestures (the drawer's swipe)

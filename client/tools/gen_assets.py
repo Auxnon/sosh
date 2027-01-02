@@ -589,6 +589,19 @@ def furniture_models():
                 if (i, z) not in ((6, 0), (3, 20))
             ],
         ),
+        # a painting's easel: two legs and a prop behind, a ledge, a top bar
+        "painting": merge(
+            *[box(x * s, 0, 0.5 * s, 0.5 * s, 0.0, 17 * s, uv(0)) for x in (-5, 5)],
+            box(0, 4 * s, 0.5 * s, 0.5 * s, 0.0, 14 * s, uv(0)),
+            box(0, 2 * s, 0.5 * s, 2 * s, 13 * s, 14 * s, uv(0)),
+            box(0, -1 * s, 7 * s, 1.5 * s, 6 * s, 7 * s, uv(3)),
+            box(0, 0, 6 * s, 0.5 * s, 14 * s, 15 * s, uv(0)),
+        ),
+        # and what stands on it while it's blank (scripts/paint.lua)
+        "canvas": merge(
+            box(0, 0, 8 * s, 0.5 * s, 0.0, 12 * s, uv(0)),
+            box(0, -0.5 * s, 7 * s, 0.5 * s, 1 * s, 11 * s, uv(8)),
+        ),
         "lamp": merge(
             lathe([ring(0, 0, z, r) for z, r in ((0, 4 * s), (1 * s, 4 * s), (2 * s, 1 * s), (20 * s, 1 * s))], uv(0)),
             lathe([ring(0, 0, z, r) for z, r in ((17 * s, 6 * s), (27 * s, 3.5 * s))], uv(8), uv(12)),

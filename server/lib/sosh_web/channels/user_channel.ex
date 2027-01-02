@@ -62,6 +62,15 @@ defmodule SoshWeb.UserChannel do
   # an HTTP request (the game): `{data}` in base64, `name` optional.
   # A ticket for the web page around the game to share pictures into a chat
   # we may post in (`{place: "server:<id>"}` or `"dm:<id>"`): Sosh.Media.ticket.
+  # Pictures for paintings: ours to pick from, and a ticket that only keeps one.
+  defp answer("shelf", _, me, _), do: {:ok, %{media: Sosh.Media.shelf(me)}}
+
+  defp answer("media_ticket", %{"place" => "shelf"}, me, _),
+    do: {:ok, %{ticket: Sosh.Media.ticket(me, :shelf)}}
+
+  # One picture as the game paints it, by its key: {w, h, ms, colors, frames}.
+  defp answer("picture", %{"key" => key}, _, _), do: wrap(Sosh.Media.small(key), & &1)
+
   defp answer("media_ticket", %{"place" => place}, me, _) when is_binary(place) do
     with [kind, id] when kind in ["server", "dm"] <- String.split(place, ":"),
          {id, ""} <- Integer.parse(id),

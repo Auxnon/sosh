@@ -12,6 +12,8 @@ defmodule Sosh.Social.Medium do
     field :size, :integer
     field :name, :string
     field :data, :binary, load_in_query: false
+    # as the world paints it (Sosh.Media.small/1)
+    field :small, :map, load_in_query: false
     belongs_to :owner, Sosh.Accounts.User
 
     timestamps(type: :utc_datetime, updated_at: false)
