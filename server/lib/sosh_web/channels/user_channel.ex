@@ -22,7 +22,7 @@ defmodule SoshWeb.UserChannel do
   `friend_remove` {handle}, `join_server` / `leave_server` {id},
   `members` {id}, `member` {id, handle, action, role?} (approve, reject,
   kick, ban, unban, role), `invite` {id, handle}, `server_update` {id, name?,
-  description?, policy?}, `dm_open` {handle} -> {conversation_id,
+  description?, policy?, calls?}, `dm_open` {handle} -> {conversation_id,
   messages}, `dm_post` {handle, body, gift?}, `enter` {id} (go to that
   server's universe) -> {universe, server}, `claim` / `cancel` / `delete`
   {id} (a message), `bag_swap` {a, b} (two slot indexes) -> {bag}, `bag` {move: [from, to]} |
@@ -136,7 +136,7 @@ defmodule SoshWeb.UserChannel do
     do: wrap(Servers.create(me, Map.take(p, ["name", "description", "policy", "kind"])), &%{server: Servers.public(&1)})
 
   defp answer("server_update", %{"id" => id} = p, me, _),
-    do: wrap(Servers.update(me, id, Map.take(p, ["name", "description", "policy"])), &%{server: Servers.public(&1)})
+    do: wrap(Servers.update(me, id, Map.take(p, ["name", "description", "policy", "calls"])), &%{server: Servers.public(&1)})
 
   defp answer("dm_open", %{"handle" => h}, me, _) do
     case SoshWeb.Api.ChatController.conversation(me, h) do

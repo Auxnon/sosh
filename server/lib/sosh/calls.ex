@@ -31,14 +31,29 @@ defmodule Sosh.Calls do
 
   # -- tickets
 
-  @doc "A ticket for `user` to the calls of `place`, if they may chat there."
+  @doc "A ticket for `user` to the calls of `place`, if they may call there."
   def ticket(%User{id: id} = user, place) when is_binary(place) do
     with {:ok, {kind, n} = where} <- parse(place),
-         true <- Chat.may_post?(user, where) || {:error, :forbidden},
+         :ok <- may_join(user, where),
          do: {:ok, Phoenix.Token.sign(SoshWeb.Endpoint, "call ticket", {id, "#{kind}:#{n}"})}
   end
 
   def ticket(_, _), do: {:error, :bad_place}
+
+  @doc """
+  May `user` be in the calls of `where`? They must be able to chat there, and
+  a server's owner can turn its calls off. `:ok` or `{:error, why}`.
+  """
+  def may_join(%User{} = user, where) do
+    cond do
+      not Chat.may_post?(user, where) -> {:error, :forbidden}
+      not on?(where) -> {:error, :calls_off}
+      true -> :ok
+    end
+  end
+
+  defp on?({:server, id}), do: match?(%{calls: true}, Sosh.Servers.get(id))
+  defp on?({:dm, _}), do: true
 
   @doc "Whose a ticket is and for where: `{:ok, {user_id, place}}` or `:error`."
   def redeem(ticket) when is_binary(ticket) do

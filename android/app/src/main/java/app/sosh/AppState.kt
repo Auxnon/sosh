@@ -528,6 +528,7 @@ class AppState(context: Context, private val app: CoroutineScope) {
                 ch.onError = { r -> notice = Api.describe(r.optString("reason")) }
                 bindChat(ch)
                 ch.on("members") { loadMembers() }
+                ch.on("calls") { refreshServers() }
                 ch.on("removed") { open(null); refreshServers() }
                 chat = ch
                 loadMembers()
@@ -826,9 +827,9 @@ class AppState(context: Context, private val app: CoroutineScope) {
         }
     }
 
-    fun updateServer(s: Server, name: String, description: String, policy: String, done: () -> Unit) = scope.launch {
+    fun updateServer(s: Server, name: String, description: String, policy: String, calls: Boolean, done: () -> Unit) = scope.launch {
         attempt {
-            api.patch("/servers/${s.id}", JSONObject().put("name", name).put("description", description).put("policy", policy))
+            api.patch("/servers/${s.id}", JSONObject().put("name", name).put("description", description).put("policy", policy).put("calls", calls))
             setServers(api.get("/servers").getJSONArray("servers"))
             done()
         }

@@ -303,7 +303,9 @@ till it's agreed to. The page never has the session, only a ticket from
 `#`, for that chat's calls alone. With it (`call_token`) its socket can join
 only `call:<place>` (`SoshWeb.CallChannel`), which passes the introductions
 along. Who's in a call is `call` in the chat's join reply and its `call`
-event; the first into a DM's call rings the other (`calling` on `user:<id>`).
+event; a server's owner can turn its calls off
+(`server_update` `calls`, heard as `calls` `{on}`), which ends one going on;
+the first into a DM's call rings the other (`calling` on `user:<id>`).
 The page tells whoever holds it `joined`, `left`, and, for the portraits near
 us (`call_want`), `frame`: 60x45 in 64 set colours, a letter a pixel, which
 reach the game as `call_state` and `call_frame`. Browsers only give a page the

@@ -29,6 +29,7 @@ pub struct WorldForm {
     about: String,
     policy: usize,
     land: bool,
+    no_calls: bool,
 }
 
 /// Who can come in, as the server calls it, on a button, and at length.
@@ -46,6 +47,7 @@ impl WorldForm {
             about: s.description.clone(),
             policy: POLICIES.iter().position(|p| p.0 == s.policy).unwrap_or(0),
             land: false,
+            no_calls: !s.calls,
         }
     }
 }
@@ -81,6 +83,24 @@ pub fn world(ui: &mut Ui, st: &mut State, v: &mut View) {
                     }
                 }
             });
+        } else {
+            section(ui, "voice and video calls");
+            ui.horizontal(|ui| {
+                for (off, t) in [(false, "On"), (true, "Off")] {
+                    let tone = if f.no_calls == off { Tone::Green } else { Tone::Plastic };
+                    if text_button(ui, t, vec2(104.0, 42.0), tone).clicked() {
+                        f.no_calls = off;
+                    }
+                }
+            });
+            small(
+                ui,
+                if f.no_calls {
+                    "Nobody can call here. Turning them off ends a call that's on."
+                } else {
+                    "Any member can join. People in a call can see each other's IP address."
+                },
+            );
         }
         ui.add_space(8.0);
         let w = ui.available_width();
@@ -88,7 +108,7 @@ pub fn world(ui: &mut Ui, st: &mut State, v: &mut View) {
         if text_button(ui, go, vec2(w, 48.0), Tone::Orange).clicked() {
             let (name, about, policy) = (f.name.trim(), f.about.trim(), POLICIES[f.policy].0);
             match f.id {
-                Some(id) => st.update_server(id, name, about, policy),
+                Some(id) => st.update_server(id, name, about, policy, !f.no_calls),
                 None => st.create_server(name, about, policy, if f.land { "land" } else { "sea" }),
             }
         }

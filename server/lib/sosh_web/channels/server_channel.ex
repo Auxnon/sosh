@@ -7,7 +7,8 @@ defmodule SoshWeb.ServerChannel do
   Server -> client: `message` (a new message, gifts sealed), `gift` (a
   gift opened or taken back), `edited` `%{id, body, edited_at}`, `deleted`
   `%{id}`, `reactions` `%{id, reactions}`, `pins` `%{id, pins}`, `members`
-  (refetch them), `call` `%{place, people}` (who's in the call now), and `removed` before the channel closes when you're no
+  (refetch them), `call` `%{place, people}` (who's in the call now),
+  `calls` `%{on}` (the owner turned calls on or off), and `removed` before the channel closes when you're no
   longer a member.
 
   Client -> server: `post` {body, gift?: {item, count, to}} replying

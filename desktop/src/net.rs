@@ -190,6 +190,7 @@ pub fn describe(reason: &str, body: Option<&Value>) -> String {
         "email_in_use" => "That email already has an account here: sign in with its password.",
         "too_many_worlds" => "You've made as many worlds as you can.",
         "world_full" => "The grid is full for now.",
+        "calls_off" => "The owner has turned calls off here.",
         "forbidden" => "You can't do that here.",
         "signed_out" => "Signed out.",
         "no_such_user" => "No one has that handle.",

@@ -780,6 +780,7 @@ impl State {
                 self.change(p, |m| m.embeds = es);
             }
             "members" => self.load_members(),
+            "calls" => self.refresh_servers(),
             "call" => self.call_people = handles(p.get("people")),
             "removed" => {
                 self.open(None);
@@ -1215,8 +1216,8 @@ impl State {
     }
 
     /// Change what a world of ours is called and who can come in.
-    pub fn update_server(&mut self, id: i64, name: &str, description: &str, policy: &str) {
-        let body = json!({"name": name, "description": description, "policy": policy});
+    pub fn update_server(&mut self, id: i64, name: &str, description: &str, policy: &str, calls: bool) {
+        let body = json!({"name": name, "description": description, "policy": policy, "calls": calls});
         self.attempt(
             move |api| api.patch(&format!("/servers/{id}"), body),
             |st, _| {

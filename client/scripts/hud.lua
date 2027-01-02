@@ -455,7 +455,7 @@ function draw_buttons(L)
 		end
 		hud_next(L, P)
 	end
-	if Calls.can() then
+	if Calls.can() and Calls.on() then
 		local ctone = nil
 		if Calls.joined or #Calls.people > 0 then
 			ctone = "on"

@@ -25,7 +25,7 @@ defmodule SoshWeb.Api.ServerController do
   def leave(conn, %{"id" => id}), do: reply(conn, Servers.leave(conn.assigns.user, id))
 
   def update(conn, %{"id" => id} = params) do
-    attrs = Map.take(params, ["name", "description", "policy"])
+    attrs = Map.take(params, ["name", "description", "policy", "calls"])
     reply(conn, Servers.update(conn.assigns.user, id, attrs), &%{server: Servers.public(&1)})
   end
 

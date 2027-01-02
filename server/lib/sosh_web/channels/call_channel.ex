@@ -3,7 +3,7 @@ defmodule SoshWeb.CallChannel do
   `call:<place>` (`call:server:<id>`, `call:dm:<id>`): one person at the
   door of a call, then in it (`Sosh.Calls`). Only for a socket connected with
   a call ticket (`call_token`), only for its place, and only while its person
-  may still chat there.
+  may still chat there and its server has calls on.
 
   The join replies `%{title, handle, people, most, ice}` and changes
   nothing: nobody's told. `enter` `%{agreed: true}` goes in, replying `%{id,
@@ -14,12 +14,12 @@ defmodule SoshWeb.CallChannel do
 
   Server -> client: at the door, `waiting` `%{people: [handle]}` (who's in
   now); inside, `entered` and `left`, `signal` `%{from, data}`, `state`
-  `%{id, mic, cam}`, and `ended` before the channel closes when they're no
-  longer welcome.
+  `%{id, mic, cam}`, and `ended` `%{reason}` before the channel closes
+  (`removed`, or `calls_off`: the owner turned calls off).
   """
   use Phoenix.Channel
 
-  alias Sosh.{Accounts, Calls, Chat}
+  alias Sosh.{Accounts, Calls}
 
   # an offer with every codec is some 10 KB
   @most_data 64_000
@@ -28,7 +28,7 @@ defmodule SoshWeb.CallChannel do
     with {user_id, ^place} <- socket.assigns[:call] || {:error, :forbidden},
          {:ok, where} <- Calls.parse(place),
          %{} = user <- Accounts.get_user(user_id) || {:error, :signed_out},
-         true <- Chat.may_post?(user, where) || {:error, :forbidden} do
+         :ok <- Calls.may_join(user, where) do
       SoshWeb.Endpoint.subscribe("user:#{user.id}")
       SoshWeb.Endpoint.subscribe(place)
 
@@ -50,7 +50,7 @@ defmodule SoshWeb.CallChannel do
   def handle_in("enter", %{"agreed" => true}, %{assigns: %{call_id: nil}} = socket) do
     %{place: place, where: where, user: user} = socket.assigns
 
-    with true <- Chat.may_post?(user, where) || {:error, :forbidden},
+    with :ok <- Calls.may_join(user, where),
          {:ok, id, people} <- Calls.enter(place, self(), user) do
       {:reply, {:ok, %{id: id, people: people}}, assign(socket, :call_id, id)}
     else
@@ -87,10 +87,16 @@ defmodule SoshWeb.CallChannel do
     {:noreply, socket}
   end
 
+  # The server's owner turned its calls off: everyone out, at the door too.
+  def handle_info(%Phoenix.Socket.Broadcast{event: "calls", payload: %{on: false}}, socket) do
+    push(socket, "ended", %{reason: "calls_off"})
+    {:stop, :normal, socket}
+  end
+
   # Kicked from the server this call is in: out of the call too.
   def handle_info(%Phoenix.Socket.Broadcast{topic: "user:" <> _, event: "removed", payload: %{server_id: id}}, socket) do
     if socket.assigns.where == {:server, id} do
-      push(socket, "ended", %{})
+      push(socket, "ended", %{reason: "removed"})
       {:stop, :normal, socket}
     else
       {:noreply, socket}

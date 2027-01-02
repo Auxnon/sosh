@@ -35,6 +35,8 @@ data class Server(
     val members: Int,
     /** Its universe's map, a picture of its islands (`/map/gx,gy`): the banner. */
     val map: String? = null,
+    /** Whether it has voice and video calls: its owner's to turn off. */
+    val calls: Boolean = true,
 ) {
     val isMember get() = status == "member"
 
@@ -60,6 +62,7 @@ data class Server(
                 o.optString("role").takeIf { !o.isNull("role") && it != "false" && it.isNotEmpty() },
                 o.optInt("members"),
                 o.optString("map").takeIf { !o.isNull("map") && it.startsWith("/") },
+                o.optBoolean("calls", true),
             )
         }
     }

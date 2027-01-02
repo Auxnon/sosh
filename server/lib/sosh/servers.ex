@@ -18,7 +18,7 @@ defmodule Sosh.Servers do
     * `member` - `:enter` the universe, `:chat`, `:build`, `:send_items`
     * `moderator` - `:approve` requests, `:kick`, `:manage_messages`
     * `admin` - `:invite`, `:ban`, `:set_roles` (up to moderator)
-    * `owner` - `:manage_server` (name, description, policy), `:set_roles`
+    * `owner` - `:manage_server` (name, description, policy, calls), `:set_roles`
       up to admin
 
   Nobody acts on someone of their own role or higher. The world was seeded
@@ -158,6 +158,7 @@ defmodule Sosh.Servers do
       # its universe's map, the banner (Sosh.Maps)
       map: Sosh.Maps.path({s.gx, s.gy}),
       policy: s.policy,
+      calls: s.calls,
       owner_id: s.owner_id
     }
   end
@@ -372,12 +373,16 @@ defmodule Sosh.Servers do
     end
   end
 
-  @doc "Rename, describe or change the policy: owners only."
+  @doc """
+  Rename, describe, change the policy or turn calls on or off: owners only.
+  Turning calls off ends the one going on (`calls` on `server:<id>`).
+  """
   def update(%User{} = me, server_id, attrs) do
-    with %Server{} = s <- get(server_id) || {:error, :no_such_server},
+    with %Server{calls: calls} = s <- get(server_id) || {:error, :no_such_server},
          true <- can?(s, me.id, :manage_server) || {:error, :forbidden},
          {:ok, s} <- s |> Server.changeset(attrs) |> Repo.update() do
       changed(s, [])
+      if s.calls != calls, do: SoshWeb.Endpoint.broadcast("server:#{s.id}", "calls", %{on: s.calls})
       {:ok, s}
     end
   end

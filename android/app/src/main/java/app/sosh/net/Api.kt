@@ -90,6 +90,7 @@ class Api(private val base: String, var token: String? = null, private val onUpd
             "email_in_use" to "That email already has an account here: sign in with its password.",
             "too_many_worlds" to "You've made as many worlds as you can.",
             "world_full" to "The grid is full for now.",
+            "calls_off" to "The owner has turned calls off here.",
             "forbidden" to "You can't do that here.",
             "signed_out" to "Signed out.",
             "no_such_user" to "No one has that handle.",

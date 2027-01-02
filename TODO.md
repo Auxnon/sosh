@@ -27,10 +27,10 @@ only introduce them. Before every call, a plain warning that the others can
 see your IP address, which has to be agreed to. (`client/web/call.js`,
 `Sosh.Calls`)
 
-- [ ] The warning comes up every time, since who's in a call changes. Or
-      should it remember, for DMs say?
-- [ ] Any member of a server can join its call, ten strangers on an open one
-      included. Should owners be able to turn calls off?
+The warning comes up every time. A server's owner can turn its calls off in
+its settings (the seeded servers have no owner until given one:
+`Sosh.Servers.give/2`).
+
 - [ ] 8 people and 6 cameras at most: everyone sends to everyone.
 - [ ] Only DMs ring; a server's call just lights its button.
 - [ ] The desktop app opens calls in the browser, so portraits stay blank in

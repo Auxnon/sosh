@@ -670,6 +670,8 @@ WORLD_POLICY_LABELS = {
 	friends = "friends",
 	approval = "by asking",
 }
+WORLD_CALLS = { "on", "off" }
+WORLD_CALL_LABELS = { on = "on", off = "off" }
 WORLD_KINDS = { "sea", "land" }
 WORLD_KIND_LABELS = { sea = "the sea", land = "wild land" }
 WORLD_WHY = {
@@ -684,7 +686,11 @@ function new_world_open(s)
 	n.name = UI.field("", 32)
 	n.about = UI.field("", 200)
 	n.policy = 1
+	n.calls = 1
 	if s ~= nil then
+		if s.calls == false then
+			n.calls = 2
+		end
 		n.id = s.id
 		n.name = UI.field(s.name, 32)
 		n.about = UI.field(s.description or "", 200)
@@ -750,6 +756,8 @@ function new_world_screen()
 	n.policy = choices("who can come in", WORLD_POLICIES, WORLD_POLICY_LABELS, n.policy, fx, fy + 74)
 	if n.id == nil then
 		n.kind = choices("under its islands", WORLD_KINDS, WORLD_KIND_LABELS, n.kind, fx, fy + 106)
+	else
+		n.calls = choices("voice and video calls", WORLD_CALLS, WORLD_CALL_LABELS, n.calls, fx, fy + 106)
 	end
 	if n.status ~= "" then
 		UI.text(n.status, fx, y + h - 40, C_BAD)
@@ -792,6 +800,7 @@ function new_world_make(n)
 	if n.id ~= nil then
 		event = "server_update"
 		p.id = n.id
+		p.calls = n.calls == 1
 	else
 		p.kind = WORLD_KINDS[n.kind]
 	end
@@ -878,6 +887,9 @@ function Account.enter(s, u)
 	CAM.az = 0.6
 	SERVER = PHX:channel("server:" .. tostring(s.id), {})
 	SERVER.on_join = function(r)
+		if r.server ~= nil then
+			s.calls = r.server.calls
+		end
 		local list = r.messages or {}
 		for i = 1, #list do
 			chat_message(list[i], true)
@@ -889,6 +901,7 @@ function Account.enter(s, u)
 	end
 	Calls.reset()
 	SERVER.on["call"] = Calls.heard
+	SERVER.on["calls"] = Calls.switched
 	SERVER.on["message"] = function(m)
 		chat_message(m, false)
 	end

@@ -133,6 +133,7 @@ fun WorldScreen(app: AppState, s: Server?, back: () -> Unit) = Page(if (s == nul
     var about by rememberSaveable { mutableStateOf(s?.description ?: "") }
     var policy by rememberSaveable { mutableStateOf(s?.policy ?: "open") }
     var kind by rememberSaveable { mutableStateOf("sea") }
+    var calls by rememberSaveable { mutableStateOf(s?.calls ?: true) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         PaperCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -150,11 +151,18 @@ fun WorldScreen(app: AppState, s: Server?, back: () -> Unit) = Page(if (s == nul
                 if (s == null) {
                     Label("under its islands", color = InkFaint)
                     Choices(listOf("sea" to "The sea", "land" to "Wild land"), kind) { kind = it }
+                } else {
+                    Label("voice and video calls", color = InkFaint)
+                    Choices(listOf("on" to "On", "off" to "Off"), if (calls) "on" else "off") { calls = it == "on" }
+                    Text(
+                        if (calls) "Any member can join. People in a call can see each other's IP address." else "Nobody can call here. Turning them off ends a call that's on.",
+                        color = InkDim, fontSize = 13.sp,
+                    )
                 }
                 PlasticButton(
                     {
                         if (s == null) app.createServer(name.trim(), about.trim(), policy, kind, back)
-                        else app.updateServer(s, name.trim(), about.trim(), policy, back)
+                        else app.updateServer(s, name.trim(), about.trim(), policy, calls, back)
                     },
                     Modifier.fillMaxWidth().height(52.dp), tone = Tone.Orange,
                 ) { Text(if (s == null) "Make it" else "Save", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) }

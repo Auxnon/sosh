@@ -89,6 +89,37 @@ defmodule SoshWeb.CallChannelTest do
     assert {:error, %{reason: "forbidden"}} = join_as_is(none, CallChannel, "call:" <> place)
   end
 
+  test "a server's owner can turn its calls off, for everyone in one too", %{a: a, b: b} do
+    import Ecto.Query
+    Sosh.Servers.seed()
+    id = Sosh.Repo.one!(from s in Sosh.Social.Server, order_by: s.id, limit: 1, select: s.id)
+    place = "server:#{id}"
+    {:ok, _} = Sosh.Servers.join(a, id)
+    {:ok, _} = Sosh.Servers.join(b, id)
+    Sosh.Servers.give(id, a.handle)
+    {:ok, _, cb} = door(b, place)
+    enter(cb)
+    {:ok, ticket} = Calls.ticket(b, place)
+
+    assert {:error, :forbidden} = Sosh.Servers.update(b, id, %{"calls" => false})
+    SoshWeb.Endpoint.subscribe(place)
+    Process.unlink(cb.channel_pid)
+    assert {:ok, %{calls: false}} = Sosh.Servers.update(a, id, %{"calls" => false})
+    assert_receive %{event: "calls", payload: %{on: false}}
+    assert_push("ended", %{reason: "calls_off"})
+    assert_receive %{event: "call", payload: %{people: []}}
+
+    # the owner neither, nor with a ticket from before
+    assert {:error, :calls_off} = Calls.ticket(a, place)
+    {:ok, socket} = connect(UserSocket, %{"call_token" => ticket})
+    assert {:error, %{reason: "calls_off"}} = join_as_is(socket, CallChannel, "call:" <> place)
+
+    # a new name leaves them off
+    assert {:ok, %{calls: false}} = Sosh.Servers.update(a, id, %{"name" => "Quiet"})
+    assert {:ok, %{calls: true}} = Sosh.Servers.update(a, id, %{"calls" => true})
+    assert {:ok, _} = Calls.ticket(b, place)
+  end
+
   test "no more than fit", %{a: a, place: place} do
     for _ <- 1..Calls.most() do
       {:ok, _, c} = door(a, place)

@@ -54,6 +54,8 @@ pub struct Server {
     pub members: i64,
     /// Its universe's map, a picture of its islands (`/map/gx,gy`): the banner.
     pub map: Option<String>,
+    /// Whether it has voice and video calls: its owner's to turn off.
+    pub calls: bool,
 }
 
 const RANKS: [&str; 4] = ["member", "moderator", "admin", "owner"];
@@ -73,6 +75,7 @@ impl Server {
             role: opt_s(v, "role"),
             members: i(v, "members"),
             map: opt_s(v, "map").filter(|m| m.starts_with('/')),
+            calls: v.get("calls").and_then(Value::as_bool).unwrap_or(true),
         }
     }
 

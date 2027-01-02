@@ -109,6 +109,7 @@
 
   const WHY = {
     full: "This call is full.",
+    calls_off: "The owner has turned calls off here.",
     forbidden: "You can't join this call any more.",
     offline: "Can't reach the server.",
     signed_out: "You're signed out: open the call again.",
@@ -325,7 +326,7 @@
       q.mic = p.mic;
       q.cam = p.cam;
       dress(q);
-    } else if (event === "ended") leave("The call's over for you", "You're not in that chat any more.");
+    } else if (event === "ended") leave("The call's over", WHY[p.reason] || "You're not in that chat any more.", true);
   }
 
   // -- tiles
@@ -520,10 +521,10 @@
     buttons();
   }
 
-  function leave(title, about) {
+  function leave(title, about, ended) {
     hang();
     clear();
-    over(title || "You left the call", about || (framed ? "" : "You can close this page."), true);
+    over(title || "You left the call", about || (framed ? "" : "You can close this page."), !ended);
     tell({ say: "left" });
   }
   $("leave").onclick = () => leave();

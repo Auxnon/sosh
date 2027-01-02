@@ -32,6 +32,25 @@ function Calls.heard(p)
 	end
 end
 
+-- `calls` on server:<id>: the owner turned them on or off.
+function Calls.switched(p)
+	if APP.server ~= nil then
+		APP.server.calls = p.on
+	end
+	if not APP.embedded then
+		if p.on then
+			add_chat(nil, "calls are on here", C_DIM)
+		else
+			add_chat(nil, "the owner turned calls off here", C_DIM)
+		end
+	end
+end
+
+-- Does the server we're in have them?
+function Calls.on()
+	return APP.server ~= nil and APP.server.calls ~= false
+end
+
 function Calls.label()
 	if Calls.joined then
 		return "in call"
@@ -55,6 +74,10 @@ function Calls.open(place)
 	end
 	if place == nil then
 		if APP.server == nil then
+			return
+		end
+		if not Calls.on() then
+			add_chat(nil, "the owner has turned calls off here", C_DIM)
 			return
 		end
 		place = "server:" .. tostring(APP.server.id)

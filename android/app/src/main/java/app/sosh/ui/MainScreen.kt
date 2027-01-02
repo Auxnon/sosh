@@ -232,7 +232,12 @@ private fun Header(app: AppState, openDrawer: (() -> Unit)?, go: (Screen) -> Uni
                 null -> Text("sosh", color = Paper, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
-        if (app.place != null) IconPlastic(
+        val calls = when (val p = app.place) {
+            is Place.InServer -> app.server(p.id)?.calls ?: true
+            is Place.WithPerson -> true
+            null -> false
+        }
+        if (calls) IconPlastic(
             Icons.Filled.Call, if (app.callPeople.isEmpty()) "call" else "join the call: ${app.callPeople.joinToString()}",
             if (app.inCall || app.callPeople.isNotEmpty()) Tone.Green else Tone.Plastic,
         ) { app.startCall() }

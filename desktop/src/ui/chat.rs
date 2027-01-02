@@ -82,7 +82,11 @@ fn header_bar(ui: &mut Ui, st: &mut State, v: &mut View, r: Rect, narrow: bool) 
                     } else {
                         (Tone::Green, format!("join the call: {}", st.call_people.join(", ")))
                     };
-                    if icon_button(ui, Icon::Phone, tone, &hint).clicked() {
+                    let calls = match &st.place {
+                        Some(Place::InServer(id)) => st.server(*id).is_none_or(|s| s.calls),
+                        _ => true,
+                    };
+                    if calls && icon_button(ui, Icon::Phone, tone, &hint).clicked() {
                         st.start_call(None);
                     }
                 });
