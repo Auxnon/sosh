@@ -34,6 +34,8 @@ pub struct GolemKind {
     pub name: &'static str,
     pub hp: u32,
     pub slots: usize,
+    /// Tiles a second. A player walks 4.2 (the client's AV_SPEED): this much
+    /// and a hair over keeps at their heels.
     speed: f64,
     /// Its mind wanders.
     dim: bool,
@@ -41,7 +43,7 @@ pub struct GolemKind {
 
 pub const KINDS: &[GolemKind] = &[
     GolemKind { item: "golem_clay", name: "Clod", hp: 40, slots: 2, speed: 4.4, dim: true },
-    GolemKind { item: "golem_porcelain", name: "Bisque", hp: 60, slots: 6, speed: 6.2, dim: false },
+    GolemKind { item: "golem_porcelain", name: "Bisque", hp: 60, slots: 6, speed: 4.4, dim: false },
     GolemKind { item: "golem_stone", name: "Cairn", hp: 180, slots: 4, speed: 4.8, dim: false },
     GolemKind { item: "golem_metal", name: "Anvil", hp: 260, slots: 8, speed: 5.4, dim: false },
 ];

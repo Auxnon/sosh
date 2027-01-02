@@ -16,13 +16,18 @@ GOLEM_SCALE = 4
 -- All shorter than most of us (AV_HEIGHT). `size` is how much of its model's
 -- own size it's drawn at; the rest is at that full size: how tall (tiles),
 -- how far apart the legs, how long a stride, how much it rolls from foot to
--- foot, and steps a tile walked
+-- foot, how much it bobs, and steps a tile walked. The porcelain one scuttles
+-- like an insect: short, very quick steps under a body held level
 GOLEMS = {
-	golem_clay = { name = "clay golem", size = 0.64, h = 1.6, hip = 0.17, stride = 0.16, roll = 0.1, pace = 1.5 },
-	golem_porcelain = { name = "porcelain golem", size = 0.58, h = 2, hip = 0.21, stride = 0.16, roll = 0.05, pace = 1.5 },
-	golem_stone = { name = "stone golem", size = 0.62, h = 2, hip = 0.2, stride = 0.2, roll = 0.07, pace = 1 },
-	golem_metal = { name = "metal golem", size = 0.6, h = 2, hip = 0.16, stride = 0.2, roll = 0.05, pace = 1.2 },
+	golem_clay = { name = "clay golem", size = 0.64, h = 1.6, hip = 0.17, stride = 0.16, roll = 0.1, bob = 0.04, pace = 1.5 },
+	golem_porcelain = { name = "porcelain golem", size = 0.58, h = 2, hip = 0.21, stride = 0.15, roll = 0.015, bob = 0.01, pace = 2.8 },
+	golem_stone = { name = "stone golem", size = 0.62, h = 2, hip = 0.2, stride = 0.2, roll = 0.07, bob = 0.04, pace = 1 },
+	golem_metal = { name = "metal golem", size = 0.6, h = 2, hip = 0.16, stride = 0.2, roll = 0.05, bob = 0.04, pace = 1.2 },
 }
+
+-- The most of a stride's turn (radians) legs go in one frame: any more, on a
+-- slow machine, and they'd seem to stand still or run backwards
+GOLEM_TURN = 1.9
 
 -- A body for avatar `av` (Avatar.spawn), in place of a Character.
 function Golem.body(kind, x, y, z)
@@ -77,7 +82,8 @@ function Golem.pose(av)
 	local b = av.char
 	local dt = U.dt or 0
 	local v = sqrt(av.bvx * av.bvx + av.bvy * av.bvy)
-	b.phase = b.phase + v * b.look.pace / b.look.size * math.pi * dt
+	local turn = v * b.look.pace / b.look.size * math.pi * dt
+	b.phase = b.phase + math.min(turn, GOLEM_TURN)
 	local want = U.clamp(v / 1.5, 0, 1)
 	b.going = b.going + (want - b.going) * U.clamp(dt * 8, 0, 1)
 	local a = b.phase
@@ -91,7 +97,7 @@ function Golem.pose(av)
 	local t = b.trunk
 	t.x = av.bx
 	t.y = av.by
-	t.z = z + breath + math.abs(c) * 0.04 * b.going
+	t.z = z + breath + math.abs(c) * b.look.bob * b.going
 	-- it swings its weight, turning a little with each step
 	t.rz = av.heading + s * b.look.roll * b.going
 	local hold = { av.bx, av.by, z + b.look.h * b.look.size, av.heading }
