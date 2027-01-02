@@ -2133,9 +2133,9 @@ fn a_canvas_is_painted_once_and_keeps_its_picture() {
     s.place(0, p, "painting", 0, &mut b).unwrap();
     let id = s.furniture_at(0, p).unwrap();
     let near = (5.0, 4.0, 1.0);
-    assert_eq!(s.paint(0, (15.0, 15.0, 1.0), id, 7), Err("out_of_reach"));
-    s.paint(0, near, id, 7).unwrap();
-    assert_eq!(s.paint(0, near, id, 8), Err("already_painted"));
+    assert_eq!(s.paint(0, (15.0, 15.0, 1.0), id, 7, false), Err("out_of_reach"));
+    s.paint(0, near, id, 7, false).unwrap();
+    assert_eq!(s.paint(0, near, id, 8, false), Err("already_painted"));
     // into a bag and out again, it's still the same picture
     assert_eq!(s.furniture[&id].item(), "painting:7");
     assert_eq!(items::info("painting:7").unwrap().furniture, Some("painting"));
@@ -2143,4 +2143,24 @@ fn a_canvas_is_painted_once_and_keeps_its_picture() {
     s.break_furniture("a", id, &mut b).unwrap();
     assert!(items::count(&b, "wood") > 0 && items::count(&b, "wool") > 0);
     assert_eq!(items::count(&b, "painting:7"), 0);
+}
+
+#[test]
+fn a_portrait_is_a_canvas_that_stays_its_painters() {
+    let mut s = flat();
+    let mut b = items::empty(items::BAG_SLOTS);
+    items::add(&mut b, "painting", 1);
+    let p = (5, 5, 1);
+    s.place(0, p, "painting", 0, &mut b).unwrap();
+    let id = s.furniture_at(0, p).unwrap();
+    s.paint(0, (5.0, 4.0, 1.0), id, 9, true).unwrap();
+    assert_eq!(s.paint(0, (5.0, 4.0, 1.0), id, 9, false), Err("already_painted"));
+    assert_eq!(s.furniture[&id].item(), "portrait:9");
+    assert!(items::info("portrait").is_none(), "never nobody's");
+    s.break_furniture("a", id, &mut b).unwrap();
+    assert!(items::count(&b, "wood") > 0 && items::count(&b, "portrait:9") == 0);
+    items::add(&mut b, "portrait:9", 1);
+    s.place(0, p, "portrait:9", 0, &mut b).unwrap();
+    let id = s.furniture_at(0, p).unwrap();
+    assert_eq!(s.furniture[&id].item(), "portrait:9");
 }

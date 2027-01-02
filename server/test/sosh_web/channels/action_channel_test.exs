@@ -49,7 +49,8 @@ defmodule SoshWeb.ActionChannelTest do
     else
       ref = push(actions, "place_action", %{"position" => pos, "item" => kind, "rot" => rot})
       assert_reply(ref, :ok, _)
-      assert_broadcast("furniture", %{id: placed, kind: ^kind})
+      # (not word of another of its kind, set down before)
+      assert_broadcast("furniture", %{id: placed, kind: ^kind, origin: ^pos, picture: nil})
       placed
     end
   end
@@ -456,6 +457,11 @@ defmodule SoshWeb.ActionChannelTest do
       key = mine.key
       assert_broadcast("furniture", %{id: ^id, picture: %{key: ^key, w: 2, h: 1, animated: false}})
       assert_reply(paint.(actions, second.key), :error, %{reason: "already_painted"})
+
+      # another is their window on them
+      live = make(actions, "painting", [2, -3, 0])
+      assert_reply(push(actions, "paint_action", %{"furniture" => live, "live" => true}), :ok)
+      assert_broadcast("furniture", %{id: ^live, kind: "portrait", live: "builder", picture: nil})
 
       # picked up, it's still that picture
       ref = push(actions, "pick_up_action", %{"furniture" => id})

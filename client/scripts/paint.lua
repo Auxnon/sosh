@@ -14,6 +14,11 @@
 -- its frames in one texture and a mesh for each; only the one showing is in
 -- place, the others parked out of sight, so nothing's uploaded as it plays
 -- (and on the web only an entity's place follows once it's made).
+--
+-- A `portrait` is the same canvas made somebody's window instead: it shows
+-- them, live, to whoever's in a call with them (calls.lua). Their frames
+-- come from the call's own page on this device, never the server, so anyone
+-- who isn't in the call sees a blank canvas with their name.
 
 Paint = {}
 
@@ -36,6 +41,9 @@ C_PAINT_FRAME = "8A5A3C"
 Paint.pics = {}
 -- the textures: {name, moving, pic, img}
 Paint.slots = {}
+-- people showing live, by handle: pictures like those in `pics`
+Paint.lives = {}
+Paint.live_slots = {} -- {name, handle}
 Paint.job = nil -- what's being painted into its texture now
 Paint.clock = 0
 -- the picker, while it's open: {id, list, page}
@@ -282,6 +290,138 @@ function Paint.quad(m, name, a, b, c, d, u0, v0, u1, v1)
 	table.insert(m.fc, uv)
 end
 
+-- -- somebody live
+
+PAINT_LIVE_MAX = 6
+PAINT_LIVE_LASTS = 4 -- seconds without a frame before the canvas is blank
+
+function Paint.is(kind)
+	return kind == "painting" or kind == "portrait"
+end
+
+-- The 64 set colours of a live frame: four steps each of red, green, blue.
+function Paint.live_color(i)
+	if Paint.cube == nil then
+		local steps = { "00", "55", "AA", "FF" }
+		local t = {}
+		for r = 1, 4 do
+			for g = 1, 4 do
+				for b = 1, 4 do
+					local c = steps[r] .. steps[g] .. steps[b]
+					table.insert(t, c)
+				end
+			end
+		end
+		Paint.cube = t
+	end
+	return Paint.cube[i]
+end
+
+-- A texture for `handle`'s frames: theirs, a new one, or one gone quiet.
+function Paint.live_slot(handle)
+	local free = nil
+	for i = 1, #Paint.live_slots do
+		local s = Paint.live_slots[i]
+		if s.handle == handle then
+			return s
+		end
+		local l = Paint.lives[s.handle]
+		if l == nil or Paint.clock - l.seen > PAINT_LIVE_LASTS then
+			free = s
+		end
+	end
+	if free == nil and #Paint.live_slots < PAINT_LIVE_MAX then
+		free = {}
+		free.name = "live" .. tostring(#Paint.live_slots + 1)
+		free.im = nimg(PAINT_CELL, PAINT_CELL)
+		free.im:fill(C_PAINT_FRAME)
+		table.insert(Paint.live_slots, free)
+	end
+	if free ~= nil then
+		Paint.lives[free.handle or ""] = nil
+		free.handle = handle
+		free.shape = nil
+	end
+	return free
+end
+
+-- A frame of `handle` from the call (call_frame): w 0 is camera off.
+function Paint.live_frame(handle, w, h, px)
+	local l = Paint.lives[handle]
+	if w == 0 or #px ~= w * h or w > PAINT_CELL - 4 or h > PAINT_CELL - 4 then
+		if l ~= nil then
+			l.seen = -1000
+		end
+		return
+	end
+	local s = Paint.live_slot(handle)
+	if s == nil then
+		return
+	end
+	local im = s.im
+	local at = 0
+	for y = 0, h - 1 do
+		local x = 0
+		while x < w do
+			local c = px:sub(at + 1, at + 1)
+			local n = 1
+			while x + n < w and px:sub(at + 1 + n, at + 1 + n) == c do
+				n = n + 1
+			end
+			local col = Paint.live_color(Paint.letter(c))
+			im:rect(2 + x, 2 + y, n, 1, col)
+			x = x + n
+			at = at + n
+		end
+	end
+	tex(s.name, im)
+	local shape = tostring(w) .. "x" .. tostring(h)
+	if l == nil or s.shape ~= shape then
+		s.shape = shape
+		l = {}
+		local tall, wide = Paint.size(w, h)
+		Paint.mesh(s, 1, w, h, wide, tall)
+		l.tall = tall
+		local small = {}
+		small.w = w
+		small.h = h
+		small.ms = 0
+		local one = { "" }
+		small.frames = one
+		l.small = small
+		l.ready = s
+		s.turn = (s.turn or 0) + 1
+		l.turn = s.turn
+		Paint.lives[handle] = l
+	end
+	l.seen = Paint.clock
+end
+
+-- Whose portraits hang near us: "ada,bob".
+function Paint.wanted()
+	local me = APP.me
+	if me == nil then
+		return ""
+	end
+	local seen = {}
+	local list = ""
+	for id, f in pairs(Furn.pieces) do
+		if f.live ~= nil and not seen[f.live] and f.ent ~= nil then
+			local dx = (f.ent.x or 0) - me.x
+			local dy = (f.ent.y or 0) - me.y
+			if dx * dx + dy * dy < PAINT_NEAR * PAINT_NEAR then
+				seen[f.live] = true
+				if list == "" then
+					list = f.live
+				else
+					list = list .. "," .. f.live
+				end
+			end
+		end
+	end
+	return list
+end
+
 -- -- a painting in the world
 
 -- Its picture's entities, made or let go of as its picture comes and goes.
@@ -364,6 +504,12 @@ function Paint.place(f)
 			elseif p.slot == nil then
 				Paint.start(p)
 			end
+		end
+	end
+	if f.live ~= nil then
+		local l = Paint.lives[f.live]
+		if l ~= nil and Paint.clock - l.seen < PAINT_LIVE_LASTS then
+			p = l
 		end
 	end
 	Paint.dress(f, p)
@@ -451,7 +597,7 @@ PAINT_THUMB = 32
 
 -- Clicked: a blank one asks for its picture; a painted one's for breaking.
 function Paint.click(f)
-	if f.picture ~= nil then
+	if f.picture ~= nil or f.live ~= nil then
 		ask_break(f)
 		return
 	end
@@ -566,7 +712,7 @@ function Paint.draw()
 		return
 	end
 	local f = Furn.pieces[k.id]
-	local done = f == nil or f.picture ~= nil or APP.me == nil or not Bag.near(APP.me, f)
+	local done = f == nil or f.picture ~= nil or f.live ~= nil or APP.me == nil or not Bag.near(APP.me, f)
 	if done or key("escape", true) then
 		Paint.picker = nil
 		return
@@ -616,12 +762,23 @@ function Paint.draw()
 		bx = bx + 96 + PAD
 	end
 	if #k.list > (k.page + 1) * each or k.page > 0 then
-		if UI.button("more", bx, by, 40, 14) then
+		if UI.button("more", B.x + B.w - PAD - 44, B.y + PAD, 44, 14) then
 			k.page = k.page + 1
 			if k.page * each >= #k.list then
 				k.page = 0
 			end
 		end
+	end
+	-- or us, live
+	if UI.button("me, live", bx, by, 68, 14) then
+		local payload = {}
+		payload.furniture = k.id
+		payload.live = true
+		act("paint_action", payload, "make it your window", function()
+			add_chat(nil, "it shows you, live, to whoever's in a call with you", C_OK)
+		end)
+		Paint.picker = nil
+		return
 	end
 	if UI.button("close", B.x + B.w - PAD - 44, by, 44, 14) then
 		Paint.picker = nil

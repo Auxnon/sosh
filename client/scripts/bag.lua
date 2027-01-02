@@ -77,6 +77,7 @@ ITEM_COLORS = {
 	spinning_wheel = "B07850",
 	loom = "8A5A3C",
 	painting = "8A5A3C",
+	portrait = "8A5A3C",
 	kiln = "B06048",
 	rune_table = "686E7C",
 	clay = "A8785A",
@@ -165,6 +166,11 @@ function Icons.draw(im, item, x, y, u)
 		im:rect(x + u, y + 2 * u, 6 * u, 2 * u, c)
 		im:rect(x + 3 * u, y + 4 * u, 2 * u, 3 * u, "78542F")
 		im:rect(x + 2 * u, y + 7 * u, 4 * u, u, "78542F")
+	elseif name == "portrait" then
+		im:rect(x, y, 8 * u, 7 * u, c)
+		im:rect(x + u, y + u, 6 * u, 5 * u, "9FE3D0")
+		im:rect(x + 3 * u, y + 2 * u, 2 * u, 2 * u, "6E5A40")
+		im:rect(x + 2 * u, y + 4 * u, 4 * u, 2 * u, "6E5A40")
 	elseif name == "painting" then
 		im:rect(x, y, 8 * u, 7 * u, c)
 		im:rect(x + u, y + u, 6 * u, 5 * u, C_MEDIA_SKY)
@@ -560,6 +566,9 @@ function Bag.tip_for(s)
 	end
 	if s[1] ~= "painting" and name == "painting" then
 		return "a painting: place it on the floor or a wall"
+	end
+	if name == "portrait" then
+		return "a live portrait: shows its painter in a call with you"
 	end
 	local info = Furn.item(s[1])
 	local note = ""

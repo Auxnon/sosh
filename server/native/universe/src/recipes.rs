@@ -448,7 +448,8 @@ fn expand(s: &Step, n: f64, out: &mut Vec<(&'static str, f64)>, depth: usize) {
 /// What breaking one `kind` gives back: three quarters of each raw material
 /// it's made of, rounded down, at least one. Nothing for what isn't made.
 pub fn salvage(kind: &str) -> Vec<(&'static str, u16)> {
-    raw(kind)
+    // a canvas is a canvas, whatever it shows
+    raw(if kind == "portrait" { "painting" } else { kind })
         .into_iter()
         .map(|(i, n)| (i, ((n * 0.75 + 1e-9).floor() as u16).max(1)))
         .collect()
@@ -473,7 +474,7 @@ mod tests {
         }
         // every kind that's built has a recipe; the rest aren't made
         for k in furniture::KINDS {
-            let made = !matches!(k.name, "hyperexit" | "sign" | "marbles" | "sack" | "frog");
+            let made = !matches!(k.name, "hyperexit" | "sign" | "marbles" | "sack" | "frog" | "portrait");
             assert_eq!(making(k.name).is_some(), made, "{}", k.name);
         }
         // the first station is made by hand from raw blocks alone

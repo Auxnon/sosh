@@ -6,7 +6,8 @@ defmodule Sosh.Signs do
   server's name), or `%{id, removed: true}` once the message is gone.
 
   A painting is dressed too: its `picture`, a medium's id, becomes `%{key,
-  w, h, animated}`, or `%{removed: true}`.
+  w, h, animated}`, or `%{removed: true}`. A portrait's `live`, a user's id,
+  becomes their handle.
 
   Furniture is broadcast often (lifted pieces move every tick), so what a
   pin says is kept in an ETS table, forgotten whenever any message is edited
@@ -34,7 +35,21 @@ defmodule Sosh.Signs do
   # a painting: what picture `Sosh.Media` has by that id, never the id's own
   # doing (ids can be guessed, keys can't)
   def dress(%{picture: id} = f) when is_integer(id), do: %{f | picture: picture(id)}
+  def dress(%{live: id} = f) when is_integer(id), do: %{f | live: handle(id)}
   def dress(f), do: f
+
+  # a portrait: whose
+  defp handle(id) do
+    case :ets.lookup(@table, {:handle, id}) do
+      [{_, h}] ->
+        h
+
+      [] ->
+        h = (Repo.get(Sosh.Accounts.User, id) || %{handle: "nobody"}).handle
+        :ets.insert(@table, {{:handle, id}, h})
+        h
+    end
+  end
 
   defp picture(id) do
     case :ets.lookup(@table, {:picture, id}) do

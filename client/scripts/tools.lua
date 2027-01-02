@@ -386,7 +386,7 @@ function world_pointer(me)
 			elseif piece ~= nil and Recipes.is_station(piece.kind) then
 				station = piece
 				cell = hit.hit
-			elseif piece ~= nil and piece.kind == "painting" and not piece.lifted then
+			elseif piece ~= nil and Paint.is(piece.kind) and not piece.lifted then
 				canvas = piece
 				cell = hit.hit
 			elseif piece ~= nil and Recipes.making[piece.kind] ~= nil and not piece.lifted then
@@ -415,7 +415,7 @@ function world_pointer(me)
 			APP.hang = nil
 			if info ~= nil and info.furniture ~= nil then
 				ghost = footprint(info.furniture, cell)
-				if info.furniture == "painting" and cell ~= nil then
+				if Paint.is(info.furniture) and cell ~= nil then
 					APP.hang = Paint.rot_on(cell, hit.hit)
 				end
 			end
@@ -793,7 +793,7 @@ function place_action(cell, on)
 	payload.rot = APP.rot
 	-- against a wall, a painting faces out from it
 	local info = Furn.item(item)
-	if info ~= nil and info.furniture == "painting" and APP.hang ~= nil then
+	if info ~= nil and Paint.is(info.furniture) and APP.hang ~= nil then
 		payload.rot = APP.hang
 	end
 	act("place_action", payload, "place that", function(r)

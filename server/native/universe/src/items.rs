@@ -159,6 +159,13 @@ pub const ITEMS: &[ItemInfo] = &[
         block: None,
         furniture: Some("painting"),
     },
+    // a canvas that shows its painter live: always `portrait:<user id>`
+    ItemInfo {
+        name: "portrait",
+        stack: 1,
+        block: None,
+        furniture: Some("portrait"),
+    },
     // a bag of marbles, the money: a bag holds it as `marbles:<n>`, one bag
     // to a slot; set down, it's a bag of marbles in the world. Marbles kept
     // in a wallet aren't items at all (Sosh.Players)
@@ -269,6 +276,11 @@ pub fn info(name: &str) -> Option<&'static ItemInfo> {
         "sign"
     } else if picture_id(name).is_some() {
         "painting"
+    } else if portrait_of(name).is_some() {
+        "portrait"
+    } else if name == "portrait" {
+        // it's always somebody's
+        return None;
     } else if marbles_in(name).is_some() {
         "marbles"
     } else if name == "marbles" {
@@ -340,6 +352,11 @@ pub fn sign_id(name: &str) -> Option<u64> {
 /// The picture a `painting:<id>` item shows.
 pub fn picture_id(name: &str) -> Option<u64> {
     name.strip_prefix("painting:")?.parse().ok()
+}
+
+/// Whose a `portrait:<user id>` is.
+pub fn portrait_of(name: &str) -> Option<u64> {
+    name.strip_prefix("portrait:")?.parse().ok()
 }
 
 /// The item a dug block becomes.

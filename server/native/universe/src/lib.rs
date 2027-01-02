@@ -220,12 +220,13 @@ fn furniture_term<'a>(env: Env<'a>, f: &Furniture) -> Term<'a> {
             ("sign", opt(env, note_of(f, "sign"))),
             ("marbles", opt(env, note_of(f, "marbles"))),
             ("picture", opt(env, note_of(f, "painting"))),
+            ("live", opt(env, note_of(f, "portrait"))),
             ("slots", slots(env, &f.slots)),
         ],
     )
 }
 
-/// A sign's pin id, a painting's picture, or how many marbles a bag of them holds.
+/// A sign's pin id, a painting's picture, a portrait's person, or how many marbles a bag of them holds.
 fn note_of(f: &Furniture, kind: &str) -> Option<u64> {
     if f.kind != kind {
         return None;
@@ -1471,11 +1472,11 @@ fn no_user_verify(password: String) -> bool {
     false
 }
 
-/// Put picture `picture` on the blank canvas `id`, for good: `:ok` or
+/// Put picture `of` (or, `live`, the person `of`) on the blank canvas `id`, for good: `:ok` or
 /// `{:error, reason}`.
 #[rustler::nif]
-fn paint<'a>(env: Env<'a>, u: Uni, on: u32, at: Feet, id: u32, picture: u64) -> NifResult<Term<'a>> {
-    Ok(match lock(&u)?.paint(on, at, id, picture) {
+fn paint<'a>(env: Env<'a>, u: Uni, on: u32, at: Feet, id: u32, of: u64, live: bool) -> NifResult<Term<'a>> {
+    Ok(match lock(&u)?.paint(on, at, id, of, live) {
         Ok(()) => ok().encode(env),
         Err(e) => fail(env, e),
     })

@@ -1115,6 +1115,7 @@ impl Sim {
         f.note = items::sign_id(item)
             .map(|n| n.to_string())
             .or_else(|| items::picture_id(item).map(|n| n.to_string()))
+            .or_else(|| items::portrait_of(item).map(|n| n.to_string()))
             .or_else(|| items::marbles_in(item).map(|n| n.to_string()));
         self.put_furniture(f);
         Ok(())
@@ -1213,12 +1214,13 @@ impl Sim {
         Some(f)
     }
 
-    /// Put picture `picture` on canvas `id`, within reach of `at` in frame
-    /// `on`: once, and for good.
-    pub fn paint(&mut self, on: u32, at: (f64, f64, f64), id: u32, picture: u64) -> R<()> {
+    /// Put picture `of` on canvas `id`, within reach of `at` in frame `on`:
+    /// once, and for good. `live`, `of` is the user it shows instead
+    /// (a portrait).
+    pub fn paint(&mut self, on: u32, at: (f64, f64, f64), id: u32, of: u64, live: bool) -> R<()> {
         let w = self.world_of(on, at).ok_or("no_such_ship")?;
         let f = self.furniture.get(&id).ok_or("no_such_furniture")?;
-        if f.kind != "painting" {
+        if !matches!(f.kind.as_str(), "painting" | "portrait") {
             return Err("not_a_canvas");
         }
         if f.note.is_some() {
@@ -1230,7 +1232,11 @@ impl Sim {
         if dist(w, self.furniture_middle(f)) > REACH {
             return Err("out_of_reach");
         }
-        self.furniture.get_mut(&id).expect("found").note = Some(picture.to_string());
+        let f = self.furniture.get_mut(&id).expect("found");
+        f.note = Some(of.to_string());
+        if live {
+            f.kind = "portrait".to_string();
+        }
         self.events.push(Event::Furniture(id));
         Ok(())
     }

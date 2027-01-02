@@ -205,6 +205,16 @@ defmodule SoshWeb.ActionChannel do
     |> answer(socket)
   end
 
+  # Or make it our window: it shows us, live, to whoever's in a call with us
+  # (client/web/call.js sends the frames, never through here).
+  def handle_in("paint_action", %{"furniture" => f, "live" => true}, socket) when is_integer(f) and f >= 0 do
+    with %{} = me <- socket.assigns.account || {:error, "signed_out"},
+         :ok <- Sim.paint(u(socket), user(socket), f, {:live, me.id}) do
+      {:reply, :ok, socket}
+    end
+    |> answer(socket)
+  end
+
   # Put one of our pictures (`media`, its key) on the blank canvas
   # `furniture`, within reach: that's what it shows till it's broken.
   def handle_in("paint_action", %{"furniture" => f, "media" => key}, socket)
@@ -212,7 +222,7 @@ defmodule SoshWeb.ActionChannel do
     with %{} = me <- socket.assigns.account || {:error, "signed_out"},
          {:ok, %{kind: "image"} = m} <- Sosh.Media.attachable(me, key),
          {:ok, _} <- Sosh.Media.small(key),
-         :ok <- Sim.paint(u(socket), user(socket), f, m.id) do
+         :ok <- Sim.paint(u(socket), user(socket), f, {:picture, m.id}) do
       {:reply, :ok, socket}
     else
       {:ok, _cart} -> {:error, "bad_media"}

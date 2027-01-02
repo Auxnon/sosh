@@ -40,7 +40,7 @@ DOOR_SWING = 8 -- rate a door swings, per second
 -- kinds that are sat on, and how high their seats are
 SEATS = { stool = 0.5625, chair = 0.625, sofa = 0.5625 }
 -- kinds whose model isn't named after them
-FURN_MODELS = { frog = "aquarium" }
+FURN_MODELS = { frog = "aquarium", portrait = "painting" }
 -- kinds that are gone through rather than opened
 PORTALS = { hyperdoor = true, hyperexit = true }
 
@@ -100,7 +100,7 @@ end
 
 -- What `item` is (the catalog's entry): a sign is `sign:<pin id>`, one of
 -- a kind, but placed as any sign is; a painting with a picture is
--- `painting:<its id>`; a bag of marbles `marbles:<n>`.
+-- `painting:<its id>`, one that shows somebody live `portrait:<their id>`; a bag of marbles `marbles:<n>`.
 function Furn.item(item)
 	if item == nil then
 		return nil
@@ -251,6 +251,8 @@ function Furn.set(p)
 	f.sign = p.sign
 	-- a painting: its picture, {key, w, h, animated}; nil while it's blank
 	f.picture = p.picture
+	-- or whose window it is (their handle), a portrait
+	f.live = p.live
 	-- a bag of marbles: how many
 	f.marbles = p.marbles
 	if f.ent == nil then
@@ -423,10 +425,10 @@ function Furn.update()
 			Furn.carry(f)
 		elseif f.kind == "door" then
 			Furn.swing(f)
-		elseif f.on ~= nil or f.kind == "painting" then
+		elseif f.on ~= nil or Paint.is(f.kind) then
 			Furn.put(f.ent, f.on, f.origin, f.rot)
 		end
-		if f.kind == "painting" then
+		if Paint.is(f.kind) then
 			Paint.place(f)
 		end
 	end
@@ -576,7 +578,7 @@ function Furn.sign_labels(me)
 		return out
 	end
 	for id, f in pairs(Furn.pieces) do
-		if (f.sign ~= nil or f.marbles ~= nil) and not f.lifted then
+		if (f.sign ~= nil or f.marbles ~= nil or f.live ~= nil) and not f.lifted then
 			local o = f.origin
 			local tx, ty, tz = Ships.frame_pos(f.on, o[1], o[2], o[3])
 			if tx ~= nil then
@@ -587,7 +589,9 @@ function Furn.sign_labels(me)
 					if p ~= nil then
 						local l = {}
 						l.p = p
-						if f.marbles ~= nil then
+						if f.live ~= nil then
+							l.text = f.live
+						elseif f.marbles ~= nil then
 							l.text = tostring(f.marbles) .. " marbles"
 						else
 							l.text = Furn.sign_text(f.sign)

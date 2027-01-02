@@ -217,10 +217,12 @@ defmodule Sosh.Sim do
   def break_apart(u, user, name, target), do: call(u, {:break, user, name, target})
 
   @doc """
-  `user` puts medium `id` on the blank canvas `furniture`, within reach, for
-  good. `:ok`.
+  `user` puts `what` on the blank canvas `furniture`, within reach, for
+  good: `{:picture, medium id}`, or `{:live, user id}`, who it then shows
+  whenever they're in a call with whoever's looking. `:ok`.
   """
-  def paint(u, user, furniture, id), do: call(u, {:paint, user, furniture, id})
+  def paint(u, user, furniture, {what, id}) when what in [:picture, :live],
+    do: call(u, {:paint, user, furniture, id, what == :live})
 
   @doc "`user` shears sheep `id` into the bag. `{:ok, wool, bag}`."
   def shear(u, user, name, id), do: call(u, {:shear, user, name, id})
@@ -473,10 +475,10 @@ defmodule Sosh.Sim do
     reply(state, result)
   end
 
-  defp act({:paint, user, furniture, id}, state) do
+  defp act({:paint, user, furniture, id, live}, state) do
     result =
       with {:ok, on, at} <- frame_of(state, user),
-           do: Universe.paint(state.uni, on, at, furniture, id)
+           do: Universe.paint(state.uni, on, at, furniture, id, live)
 
     reply(state, result)
   end
