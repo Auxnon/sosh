@@ -596,12 +596,13 @@ def furniture_models():
             ],
         ),
         # a painting's easel: a tripod, two legs spread in front and one out
-        # behind, meeting over the picture; they lean clear of its back. Every
+        # behind, meeting over the picture. The front ones go back 4 in 21, as
+        # the picture on them does (PAINT_LEAN in scripts/paint.lua). Every
         # corner is on a whole sixteenth, where the engine puts them anyway
         "painting": merge(
-            *[slant((x * 5.5, -0.5), (x * 0.5, 4.5), 0.5, 0.5, 21) for x in (-1, 1)],
-            slant((0, 7.5), (0, 4.5), 1, 0.5, 21),
-            box(0, 4.5 * s, 2 * s, 1.5 * s, 19 * s, 20 * s, uv(3)),
+            *[slant((x * 5.5, -0.5), (x * 0.5, 3.5), 0.5, 0.5, 21) for x in (-1, 1)],
+            slant((0, 7.5), (0, 3.5), 1, 0.5, 21),
+            box(0, 4 * s, 2 * s, 1 * s, 19 * s, 20 * s, uv(3)),
             box(0, -0.5 * s, 7 * s, 1.5 * s, 6 * s, 7 * s, uv(3)),
         ),
         # and what stands on it while it's blank (scripts/paint.lua)

@@ -33,6 +33,9 @@ PAINT_SCALE = 4 -- meshes are made this much too big: corners go by 1/16
 PAINT_SIDE = 0.94 -- a picture's longer side, in tiles
 PAINT_EDGE = 0.045 -- its frame
 PAINT_EASEL_Z = 0.44 -- the easel's ledge
+-- how far back a picture leans on it (radians, 11 degrees), as its front legs
+-- do: 4 in 21 (gen_assets.py). On a wall it hangs straight
+PAINT_LEAN = 0.188
 PAINT_RETRY = 20 -- seconds before asking again for one that didn't come
 PAINT_LETTERS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_"
 C_PAINT_FRAME = "8A5A3C"
@@ -437,6 +440,7 @@ function Paint.dress(f, p)
 		for i = 1, #p.small.frames do
 			local name = p.ready.name .. "_" .. tostring(i)
 			local e = make(name, 0, 0, -1000, 1 / PAINT_SCALE)
+			e.zyx = true -- lean, then turn
 			e.unlit = true -- they're magic: as bright by night
 			table.insert(art.ents, e)
 		end
@@ -444,6 +448,7 @@ function Paint.dress(f, p)
 	end
 	if f.art == nil and f.blank == nil then
 		local e = make("canvas", 0, 0, -1000, 1)
+		e.zyx = true
 		f.blank = e
 	end
 end
@@ -521,6 +526,7 @@ function Paint.place(f)
 	local y = e.y
 	local z = e.z
 	local rz = e.rz
+	local lean = 0
 	local on_wall = not f.lifted and Paint.walled(f)
 	if z < -900 then
 		x = 0
@@ -535,6 +541,7 @@ function Paint.place(f)
 		e.z = -1000
 	else
 		z = z + PAINT_EASEL_Z
+		lean = -PAINT_LEAN
 	end
 	local show = nil
 	if f.art ~= nil then
@@ -560,6 +567,7 @@ function Paint.place(f)
 	show.x = x
 	show.y = y
 	show.z = z
+	show.rx = lean
 	show.rz = rz
 end
 
