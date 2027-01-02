@@ -497,6 +497,14 @@ def furniture_models():
     """Each piece drawn from its origin cell's centre at its base, along +x
     (width) and +y (depth), front facing -y: Sosh's footprint convention,
     so a model rotated by rot quarter turns covers the cells it takes."""
+    mouth = swatch("plank", (176, 96, 72, 255), (136, 70, 54, 255))
+    for y in range(3, 8):
+        for x in range(2, 6):
+            if (x, y) not in ((2, 3), (5, 3)):
+                mouth.putpixel((x, y), ((255, 196, 84, 255), (244, 124, 44, 255))[(x + y) % 2])
+    circle = swatch("speckle", (104, 110, 124, 255), (92, 98, 112, 255))
+    for x, y in ((3, 0), (4, 0), (1, 1), (6, 1), (0, 3), (0, 4), (7, 3), (7, 4), (1, 6), (6, 6), (3, 7), (4, 7), (3, 3), (4, 4), (3, 5), (4, 2)):
+        circle.putpixel((x, y), (96, 236, 226, 255))
     im, uv = atlas(
         swatch("plank", WOOD, WOOD_DK),  # 0
         swatch("drawer", WOOD, WOOD_DK),  # 1
@@ -516,6 +524,9 @@ def furniture_models():
         swatch("burlap", (214, 150, 190, 255), (184, 116, 158, 255)),  # 15 yarn
         swatch("burlap", (228, 218, 240, 255), (200, 186, 224, 255)),  # 16 cloth
         swatch("burlap", (244, 240, 230, 255), (218, 212, 198, 255)),  # 17 wool
+        mouth,  # 18 the kiln's
+        swatch("plank", (176, 96, 72, 255), (136, 70, 54, 255)),  # 19 brick
+        circle,  # 20 runes
     )
     png = png_bytes(im)
     s = 1 / 16
@@ -671,6 +682,21 @@ def furniture_models():
             box(1 * s, 0, 1 * s, 2 * s, 9 * s, 11 * s, uv(12)),
             box(-4 * s, 0, 1 * s, 1 * s, 4 * s, 9 * s, uv(0)),
             box(-4 * s, 0, 2 * s, 2 * s, 8 * s, 11 * s, uv(15)),
+        ),
+        # the kiln: a brick beehive with its fire showing, and a flue
+        "kiln": merge(
+            box(0, 0, 7 * s, 7 * s, 0.0, 3 * s, uv(14)),
+            box(0, 0, 6.5 * s, 6.5 * s, 3 * s, 14 * s, faced(uv(18), uv(19))),
+            box(0, 0, 6.5 * s, 6.5 * s, 14 * s, 20 * s, uv(19), top=(3 * s, 3 * s)),
+            box(0, 0, 2.5 * s, 2.5 * s, 20 * s, 28 * s, uv(14)),
+            box(0, 0, 3 * s, 3 * s, 27 * s, 29 * s, uv(19)),
+        ),
+        # the rune table: a slab on a stump of rock, a circle lit in its top
+        "rune_table": merge(
+            box(0, 0, 4 * s, 4 * s, 0.0, 9 * s, uv(14), top=(5 * s, 5 * s)),
+            box(0, 0, 7 * s, 7 * s, 9 * s, 12 * s, uv(14)),
+            box(0, 0, 5.5 * s, 5.5 * s, 12 * s, 12.5 * s, uv(20)),
+            box(5 * s, 5 * s, 0.8 * s, 0.8 * s, 12 * s, 16 * s, uv(8)),
         ),
         # the loom: two cells wide and two high, cloth growing on its warp
         "loom": merge(
@@ -1006,6 +1032,154 @@ def wild_models():
     for x in (-24, -14, -4):
         parts.append(b(x, 0, 2, 2, 40, 50, uv(2), top=(0.5, 0.5)))
     save_model("great_beast", merge(*parts), im)
+
+
+def golem_models():
+    """Golems (scripts/golems.lua): each a body, arms and head and all, and
+    one leg drawn from its hip down to z = 0, used for both. They face +X.
+    Built four times too big (GOLEM_SCALE) and drawn at a quarter, as the
+    engine keeps vertices to 1/16 of a block."""
+    s = 4 / 16
+
+    def b(cx, cy, hx, hy, z0, z1, uv, top=None):
+        t = (top[0] * s, top[1] * s) if top else None
+        return box(cx * s, cy * s, hx * s, hy * s, z0 * s, z1 * s, uv, top=t)
+
+    def turned(rows, u, cx=0, cy=0, n=8):
+        return lathe([ring(cx * s, cy * s, z * s, r * s, n) for z, r in rows], u)
+
+    def rune(base, seam, glow, marks):
+        """A brick with a rune lit in it."""
+        im = swatch("plain", base, None)
+        for i in range(8):
+            im.putpixel((i, 7), seam)
+            im.putpixel((7, i), seam)
+        for x, y in marks:
+            im.putpixel((x, y), glow)
+        return im
+
+    def bricks(base, seam):
+        im = swatch("plain", base, None)
+        for y in range(8):
+            for x in range(8):
+                if y in (3, 7) or (y < 3 and x == 3) or (3 < y < 7 and x == 7):
+                    im.putpixel((x, y), seam)
+        return im
+
+    def face(skin, eye, rows=(3, 4)):
+        im = skin.copy()
+        for x in (1, 2, 5, 6):
+            for y in rows:
+                im.putpixel((x, y), eye)
+        return im
+
+    # the face that looks out along +X one way, the rest another
+    look = lambda f, rest: (lambda n: f(n) if n == "front" else rest(n))
+
+    # clay: a slumped lump with pebbles for eyes and turf for hair
+    mud = noise_swatch(((134, 96, 70), (122, 86, 62), (146, 108, 80)), 91)
+    im, uv = atlas(
+        mud,
+        noise_swatch(((96, 158, 66), (82, 142, 58), (112, 174, 76)), 93),
+        swatch("plain", (44, 36, 34, 255), None),
+        noise_swatch(((166, 124, 92), (154, 114, 84)), 95),
+    )
+    body = merge(
+        turned(((5, 4.5), (8, 6.5), (13, 6), (16, 4)), uv(0)),
+        turned(((15, 3.6), (18, 4.6), (21, 4), (22.5, 2)), uv(3), 0.8),
+        *[b(x, y, 0.5, 0.5, 21.4, 21.4 + h, uv(1), top=(0.15, 0.15)) for x, y, h in ((0, 0, 4), (1.6, 1.2, 3), (-1.2, 1.4, 3.4), (1, -1.6, 3.2), (-1.4, -1, 2.6))],
+        b(0.6, 0, 2.6, 2.6, 21, 22.6, uv(1), top=(1.8, 1.8)),
+        b(5, -1.7, 0.7, 0.7, 18.2, 19.8, uv(2)),
+        b(5, 1.7, 0.7, 0.7, 18.2, 19.4, uv(2)),
+        *[turned(((4, 2.2), (7, 2.6), (13, 1.8), (14.5, 1)), uv(0), 0.6, y * 7.4, 6) for y in (-1, 1)],
+    )
+    save_model("golem_clay", body, im)
+    save_model("golem_clay_leg", turned(((0, 2.8), (2, 2.6), (6.5, 2)), uv(0), 0, 0, 6), im)
+
+    # porcelain: a slim vase of a thing, glazed white with blue bands
+    white, blue = (242, 244, 248, 255), (58, 92, 176, 255)
+    band = swatch("plain", white, None)
+    for x in range(8):
+        band.putpixel((x, 1), blue)
+        band.putpixel((x, 6), blue)
+        band.putpixel((x, 3 + (x % 4 in (1, 2))), blue)
+    im, uv = atlas(
+        swatch("plain", white, None),
+        band,
+        swatch("plain", blue, None),
+        face(swatch("plain", white, None), blue, (3,)),
+        swatch("plain", (214, 178, 92, 255), None),
+    )
+    body = merge(
+        turned(((9, 2.4), (11, 3.8), (13, 4.6)), uv(0)),
+        turned(((13, 4.6), (17, 5)), uv(1)),
+        turned(((17, 5), (20, 4), (21.5, 2)), uv(0)),
+        turned(((21.5, 1.6), (22.5, 1.6)), uv(4)),
+        turned(((22.5, 2.6), (24.5, 4), (28, 4), (30, 2.4)), uv(0)),
+        turned(((30, 1), (31, 1.6), (32, 0.6)), uv(2), 0, 0, 6),
+        *[b(3.8, y, 0.5, 0.6, 25, 26.6, uv(2)) for y in (-1.5, 1.5)],
+        *[turned(((9.5, 1.6), (11, 1.9), (12.5, 1.2)), uv(0), 0.5, y * 6.2, 6) for y in (-1, 1)],
+        *[turned(((12.5, 1.1), (16, 1.3)), uv(1), 0.3, y * 6, 6) for y in (-1, 1)],
+        *[turned(((16, 1.4), (18.5, 1.9), (19.5, 1)), uv(0), 0, y * 5.6, 6) for y in (-1, 1)],
+    )
+    save_model("golem_porcelain", body, im)
+    save_model("golem_porcelain_leg", merge(turned(((0, 2), (1.6, 1.8), (3, 1)), uv(2), 0.4, 0, 6), turned(((3, 1.1), (7, 1.5), (10, 1.3)), uv(0), 0, 0, 6)), im)
+
+    # stone: laid in courses, a rune lit in its chest and on each fist
+    grey, seam, lit = (132, 136, 146, 255), (92, 96, 108, 255), (96, 236, 226, 255)
+    sign = ((3, 0), (3, 1), (2, 2), (4, 2), (1, 3), (5, 3), (3, 3), (2, 4), (4, 4), (3, 5), (3, 6))
+    im, uv = atlas(
+        bricks(grey, seam),
+        rune(grey, seam, lit, sign),
+        face(swatch("speckle", (116, 120, 130, 255), (100, 104, 114, 255)), lit),
+        swatch("speckle", (154, 158, 166, 255), (136, 140, 150, 255)),
+        noise_swatch(((98, 140, 72), (84, 124, 64)), 97),
+        rune(grey, seam, lit, ((2, 1), (4, 1), (3, 2), (3, 3), (2, 4), (4, 4))),
+    )
+    body = merge(
+        b(0, 0, 4, 5.5, 8, 12, uv(0)),
+        b(0, 0, 5.5, 7.5, 12, 24, look(uv(1), uv(0)), top=(5, 8.5)),
+        b(0, 0, 5.6, 9, 24, 26, uv(3)),
+        b(1.5, 0, 4, 4, 26, 32, look(uv(2), uv(3)), top=(3.6, 3.6)),
+        b(-2, -5, 2.6, 3, 26, 26.7, uv(4)),
+        *[b(0, y * 11.5, 3.2, 3, 19, 26, uv(3)) for y in (-1, 1)],
+        *[b(0.3, y * 11.8, 2.4, 2.3, 13, 19, uv(0)) for y in (-1, 1)],
+        *[b(0.8, y * 12, 3.3, 3, 7, 13, look(uv(5), uv(3))) for y in (-1, 1)],
+    )
+    save_model("golem_stone", body, im)
+    save_model("golem_stone_leg", merge(b(0.6, 0, 3.6, 3, 0, 3, uv(3)), b(0, 0, 2.6, 2.5, 3, 9, uv(0))), im)
+
+    # metal: a boiler on legs, riveted, a fire behind its visor
+    iron, iron_dk, fire = (92, 98, 116, 255), (64, 68, 84, 255), (255, 150, 48, 255)
+    rivets = swatch("plain", iron, None)
+    for x, y in ((1, 1), (6, 1), (1, 6), (6, 6)):
+        rivets.putpixel((x, y), (168, 176, 194, 255))
+    for i in range(8):
+        rivets.putpixel((i, 7), iron_dk)
+    visor = swatch("plain", iron_dk, None)
+    for x in range(1, 7):
+        visor.putpixel((x, 3), fire)
+        if x not in (3, 4):
+            visor.putpixel((x, 4), (255, 206, 96, 255))
+    grate = swatch("plain", iron_dk, None)
+    for y in (1, 3, 5):
+        for x in range(1, 7):
+            grate.putpixel((x, y), fire)
+    im, uv = atlas(rivets, visor, grate, swatch("plain", iron_dk, None), swatch("plank", (206, 166, 84, 255), (164, 126, 58, 255)))
+    body = merge(
+        b(0, 0, 3.6, 4.5, 9, 12, uv(3)),
+        b(0, 0, 5, 6.5, 12, 24, look(uv(2), uv(0)), top=(5.5, 7.5)),
+        b(0, 0, 5.8, 7.8, 24, 25.4, uv(4)),
+        b(0, 0, 5.2, 6.7, 11.4, 12.6, uv(4)),
+        b(0.8, 0, 3.8, 3.8, 25.4, 31, look(uv(1), uv(0))),
+        b(0.8, 0, 4.2, 4.2, 31, 32, uv(4), top=(2, 2)),
+        b(-4.5, 3.5, 1.2, 1.2, 25, 31, uv(3)),
+        *[b(0, y * 10, 3.2, 2.4, 20, 26, uv(4), top=(2.4, 1.6)) for y in (-1, 1)],
+        *[b(0, y * 10.2, 1.5, 1.5, 13, 20, uv(3)) for y in (-1, 1)],
+        *[b(0.5, y * 10.4, 2.7, 2.3, 8, 13.5, uv(0)) for y in (-1, 1)],
+    )
+    save_model("golem_metal", body, im)
+    save_model("golem_metal_leg", merge(b(0.8, 0, 3.4, 2.5, 0, 2.6, uv(0)), b(0, 0, 1.5, 1.5, 2.6, 10, uv(3))), im)
 
 
 def noise_swatch(tones, seed):
@@ -1408,6 +1582,7 @@ def main():
     pos, uvs, idx = sheep_mesh(False)
     write_glb(ASSETS / "sheep_shorn.glb", pos, uvs, idx, png_bytes(sheep_texture()))
     wild_models()
+    golem_models()
     woods_models()
     book_model()
     for stage in range(4):

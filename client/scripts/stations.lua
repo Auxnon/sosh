@@ -688,6 +688,8 @@ function Piece.draw(im, gesture, x0, y0, size, hint, st)
 		Piece.veneer(im, x0, y0, size, hint)
 	elseif gesture == "spin" then
 		Piece.spin(im, x0, y0, size, hint)
+	elseif gesture == "inscribe" then
+		Piece.inscribe(im, x0, y0, size, hint)
 	elseif gesture == "weave" then
 		Piece.weave(im, x0, y0, size, hint)
 	else
@@ -740,25 +742,42 @@ function Piece.spin(im, x0, y0, size, hint)
 	end
 	Piece.rect(im, x0, y0, size, 0.47, 0.47, 0.53, 0.53, "D696BE")
 	if hint then
-		local rr = r + 0.1
-		local n = 20
-		for i = 0, n - 3 do
-			if i % 2 == 0 then
-				local a = i / n * math.pi * 2
-				local b = (i + 1) / n * math.pi * 2
-				local u0 = 0.5 + cos(a) * rr
-				local v0 = 0.5 + sin(a) * rr
-				local u1 = 0.5 + cos(b) * rr
-				local v1 = 0.5 + sin(b) * rr
-				Piece.line(im, x0, y0, size, u0, v0, u1, v1, "C04838")
-			end
+		Piece.ring_hint(im, x0, y0, size, r + 0.1)
+	end
+end
+
+-- Dashes round the middle at radius `rr`, and which way to go.
+function Piece.ring_hint(im, x0, y0, size, rr)
+	local n = 20
+	for i = 0, n - 3 do
+		if i % 2 == 0 then
+			local a = i / n * math.pi * 2
+			local b = (i + 1) / n * math.pi * 2
+			local u0 = 0.5 + cos(a) * rr
+			local v0 = 0.5 + sin(a) * rr
+			local u1 = 0.5 + cos(b) * rr
+			local v1 = 0.5 + sin(b) * rr
+			Piece.line(im, x0, y0, size, u0, v0, u1, v1, "C04838")
 		end
-		local e = (n - 2) / n * math.pi * 2
-		local eu = 0.5 + cos(e) * rr
-		local ev = 0.5 + sin(e) * rr
-		local du = -sin(e)
-		local dv = cos(e)
-		Piece.arrow(im, x0, y0, size, eu, ev, du, dv, "C04838")
+	end
+	local e = (n - 2) / n * math.pi * 2
+	local eu = 0.5 + cos(e) * rr
+	local ev = 0.5 + sin(e) * rr
+	local du = -sin(e)
+	local dv = cos(e)
+	Piece.arrow(im, x0, y0, size, eu, ev, du, dv, "C04838")
+end
+
+-- A slab with a rune cut in it; its circle is ours to close.
+function Piece.inscribe(im, x0, y0, size, hint)
+	Piece.rect(im, x0, y0, size, 0.06, 0.06, 0.94, 0.94, "686E7C")
+	Piece.rect(im, x0, y0, size, 0.1, 0.1, 0.9, 0.9, "848892")
+	Piece.line(im, x0, y0, size, 0.5, 0.34, 0.5, 0.66, "30B8B0")
+	Piece.line(im, x0, y0, size, 0.5, 0.34, 0.6, 0.44, "30B8B0")
+	Piece.line(im, x0, y0, size, 0.6, 0.44, 0.4, 0.58, "30B8B0")
+	Piece.line(im, x0, y0, size, 0.4, 0.58, 0.5, 0.66, "30B8B0")
+	if hint then
+		Piece.ring_hint(im, x0, y0, size, PIECE_WHEEL + 0.03)
 	end
 end
 

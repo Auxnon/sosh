@@ -21,6 +21,8 @@ defmodule Sosh.Sim do
 
   Broadcasts:
 
+    * `helper` a golem woke or changed `%{id, name, x, y, z, heading, golem,
+      owner, hp, max, follow, slots}`; `helper_gone` `%{id, fell}`
     * `cows`, `sheep`, `helpers` `%{rows: [[id, x, y, z, heading]]}` - what moved
     * `wool` `%{id, woolly}` - a sheep was shorn, or its wool grew back
     * `ships` `%{rows: [[id, x, y, z, heading, vx, vy, vz, spin]]}` - ships
@@ -283,6 +285,18 @@ defmodule Sosh.Sim do
 
   def call_helper(u, user, id), do: call(u, {:call_helper, user, id})
 
+  @doc """
+  `user` is the player `name`, standing at `at`: their golems here follow
+  them, and any that were on their way with them (`Sosh.Players`) arrive.
+  """
+  def keeper(u, user, name, at), do: call(u, {:keeper, user, name, at})
+
+  @doc "`name` tells their golem `id` to follow (true) or wait."
+  def bid_golem(u, user, name, id, follow), do: call(u, {:bid_golem, user, name, id, follow})
+
+  @doc "`name` packs their golem `id`, whole and empty, into the bag: `{:ok, bag}`."
+  def pack_golem(u, user, name, id), do: call(u, {:pack_golem, user, name, id})
+
   @doc "Advance to `now_ms` and broadcast, as a timer tick does. For tests."
   def tick(u, now_ms), do: call(u, {:tick, now_ms})
 
@@ -395,13 +409,29 @@ defmodule Sosh.Sim do
   defp act({:plant, pos}, state),
     do: reply(state, Universe.plant(state.uni, pos))
 
-  # Anything that changes a bag: `fun(universe, ...before, bag, ...after)`.
-  defp act({:bag, name, fun, before}, state),
-    do: act({:bag, name, fun, before, []}, state)
-
-  defp act({:bag, name, fun, before, rest}, state) do
-    reply(state, with_bag(name, &apply(Universe, fun, [state.uni | before] ++ [&1 | rest])))
+  # A golem's pockets, reached for like a chest's, but only its owner's.
+  # (Ids are shared with furniture, so there's no mistaking one for the other.)
+  defp act({:bag, name, :stash, [at, id], [slot]} = msg, state) do
+    case Universe.golem_owner(state.uni, id) do
+      nil -> change(msg, state)
+      _ -> reply(state, with_bag(name, &Universe.golem_pocket(state.uni, name, at, id, slot, false, &1)))
+    end
   end
+
+  defp act({:bag, name, :take, [at, id, slot]} = msg, state) do
+    case Universe.golem_owner(state.uni, id) do
+      nil -> change(msg, state)
+      _ -> reply(state, with_bag(name, &Universe.golem_pocket(state.uni, name, at, id, slot, true, &1)))
+    end
+  end
+
+  # A golem set down wakes, and is whoever's set it down.
+  defp act({:bag, name, :place, [on, pos, "golem_" <> _ = item, _rot]}, state),
+    do: reply(state, with_bag(name, &Universe.wake_golem(state.uni, name, on, pos, item, &1)))
+
+  defp act({:bag, _, _, _} = msg, state), do: change(msg, state)
+  defp act({:bag, _, _, _, _} = msg, state), do: change(msg, state)
+
 
   defp act({:drop_here, user, name, slot}, state) do
     result =
@@ -525,8 +555,31 @@ defmodule Sosh.Sim do
   defp act({:put_down, user, on, pos, rot}, state),
     do: reply(state, Universe.put_down(state.uni, user, on, pos, rot))
 
+  defp act({:keeper, user, name, at}, state) do
+    Universe.keeper(state.uni, user, name)
+    collect(state, name, at)
+    reply(state, :ok)
+  end
+
+  defp act({:bid_golem, user, name, id, follow}, state) do
+    result =
+      with {:ok, at} <- feet_of(state, user), do: Universe.bid_golem(state.uni, name, at, id, follow)
+
+    reply(state, result)
+  end
+
+  defp act({:pack_golem, user, name, id}, state) do
+    result =
+      with {:ok, at} <- feet_of(state, user),
+           do: with_bag(name, &Universe.pack_golem(state.uni, name, at, id, &1))
+
+    reply(state, result)
+  end
+
   defp act({:release, user}, state) do
+    name = Universe.keeper_name(state.uni, user)
     Universe.release(state.uni, user)
+    if name, do: send_golems(state, name)
     reply(state, :ok)
   end
 
@@ -576,6 +629,19 @@ defmodule Sosh.Sim do
     {:noreply, state}
   end
 
+  def handle_cast({:golems, name}, state) do
+    # not here yet, they'll be collected as they arrive
+    with true <- Universe.has_keeper(state.uni, name),
+         %{} = p <- Enum.find(Lobby.list(state.u), &(&1.name == name)) do
+      {:ok, at} = feet_of(state, p.user_id)
+      Universe.wake(state.uni, now_ms())
+      collect(state, name, at)
+      flush(state)
+    end
+
+    {:noreply, state}
+  end
+
   def handle_cast({:arrive, cargo, from}, state) do
     Universe.wake(state.uni, now_ms())
     {:ok, _} = Universe.arrive(state.uni, cargo, to_string(from))
@@ -598,6 +664,45 @@ defmodule Sosh.Sim do
   end
 
   # -- internals
+
+  # Anything that changes a bag: `fun(universe, ...before, bag, ...after)`.
+  defp change({:bag, name, fun, before}, state), do: change({:bag, name, fun, before, []}, state)
+
+  defp change({:bag, name, fun, before, rest}, state) do
+    reply(state, with_bag(name, &apply(Universe, fun, [state.uni | before] ++ [&1 | rest])))
+  end
+
+  # Golems that were on their way here with `name`, now that they're here.
+  defp collect(state, name, at) do
+    for json <- Players.take_golems(name) do
+      case Universe.put_golems(state.uni, json, floats(at)) do
+        :ok -> :ok
+        {:error, why} -> Logger.error("golems of #{name} lost: #{inspect(why)}")
+      end
+    end
+
+    :ok
+  end
+
+  # `name` left from here. If it was for another universe, their golems go
+  # after them: kept with the player, and picked up as they arrive, or now
+  # if they're already there.
+  defp send_golems(state, name) do
+    to = Players.get(name).universe
+
+    if to != state.u and not Universe.has_keeper(state.uni, name) do
+      case Universe.take_golems(state.uni, name) do
+        nil ->
+          :ok
+
+        json ->
+          Players.give_golems(name, json)
+          if running?(to), do: GenServer.cast(via(to), {:golems, name})
+      end
+    end
+
+    :ok
+  end
 
   defp build(%{u: {gx, gy} = u} = state) do
     rec = Universes.get(u) || raise "no universe #{inspect(u)}"
@@ -887,6 +992,7 @@ defmodule Sosh.Sim do
   # Dead in the wilderness: home, without what they found.
   defp emit(state, :died, %{user_id: user}) do
     with %{universe: u, name: name} when u == state.u <- Lobby.get(user),
+         _ = Universe.golems_unload(state.uni, name),
          {:ok, {gx, gy}, lost} <- Sosh.Wilderness.died(name) do
       broadcast(state, "fell", %{user_id: user, name: name, to: [gx, gy], lost: lost})
     end

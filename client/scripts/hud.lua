@@ -8,7 +8,7 @@ HUD_BTN_H = 18
 -- and going home: emote, the book, pose); and holding furniture, break
 HUD_ROWS = 7
 HUD_ROWS_APP = 3
-HINT = "enter: chat  wasd: walk  1-5: tool  z/x: pick  r: turn  i: bag  o: book  b: helm  h: helper  f: look  g: pose/drop  7-0: emote  q/e: look"
+HINT = "enter: chat  wasd: walk  1-5: tool  z/x: pick  r: turn  i: bag  o: book  b: helm  h: golem  f: look  g: pose/drop  7-0: emote  q/e: look"
 HINT_WILD = "enter: chat  wasd: walk  1-5: tool  space or click: strike  v: eat  i: bag  o: book  q/e: look"
 HINT_HELM = "at the helm: w/s ahead/astern  a/d turn  space/c up/down  b: let go"
 TOOL_W = 60

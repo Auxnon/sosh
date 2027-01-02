@@ -254,7 +254,7 @@ end
 -- Build with `item` from now on (a click in the bag).
 function pick_build_item(item)
 	local info = Furn.item(item)
-	if info ~= nil and (info.block ~= nil or info.furniture ~= nil) then
+	if info ~= nil and (info.block ~= nil or info.furniture ~= nil or GOLEMS[item] ~= nil) then
 		APP.build_item = item
 		APP.tool = "build"
 	end
@@ -319,6 +319,7 @@ function world_pointer(me)
 	local site = nil
 	local foe = nil
 	local keeper = false
+	local golem = nil
 	-- heavy furniture being finished: aimed as the build tool aims
 	local placing = Station.placing
 	if placing ~= nil then
@@ -332,7 +333,17 @@ function world_pointer(me)
 		end
 		foe = Wild.under_ray(CAM.x, CAM.y, CAM.z, m.vx, m.vy, m.vz, d)
 		if Wild.on and tool ~= "place" then
-			keeper = Wild.is_balloon(hit) or Helpers.under_ray(CAM.x, CAM.y, CAM.z, m.vx, m.vy, m.vz, d) ~= nil
+			local who = Helpers.under_ray(CAM.x, CAM.y, CAM.z, m.vx, m.vy, m.vz, d)
+			keeper = Wild.is_balloon(hit) or (who ~= nil and who.golem == nil)
+		end
+		if tool == "walk" or (tool == "carry" and holding == nil) then
+			local who = Helpers.under_ray(CAM.x, CAM.y, CAM.z, m.vx, m.vy, m.vz, d)
+			if who ~= nil and who.golem ~= nil then
+				local at = { who.av.x, who.av.y, who.av.z }
+				if in_reach(me, at, nil) then
+					golem = who
+				end
+			end
 		end
 		if tool == "walk" then
 			sheep = Flock.under_ray(CAM.x, CAM.y, CAM.z, m.vx, m.vy, m.vz, d)
@@ -437,7 +448,7 @@ function world_pointer(me)
 		cell = at
 		on = nil
 	end
-	if helper ~= nil then
+	if helper ~= nil or golem ~= nil then
 		ghost = nil
 		cell = nil
 	end
@@ -513,6 +524,10 @@ function world_pointer(me)
 	end
 	if helper ~= nil then
 		call_helper(helper.id)
+		return
+	end
+	if golem ~= nil then
+		Golem.click(golem)
 		return
 	end
 	if cow ~= nil then
@@ -678,6 +693,12 @@ REASONS = {
 	hands_full = "your hands are full",
 	in_use = "someone has hold of it",
 	edge_of_the_world = "that's the edge of the world",
+	not_yours = "it answers to someone else",
+	no_such_golem = "it's gone",
+	golem_hurt = "it's hurt: take it out of the wilderness first",
+	golems_need_ground = "a golem needs solid ground to stand on",
+	too_many_golems = "three golems is as many as you can mind in one place",
+	busy = "it's busy",
 	nothing_to_help_with = "pick up one end of something heavy first",
 	no_helm_here = "stand at a ship's helm to steer it",
 	someone_else_steers = "someone else is at the helm",
@@ -891,7 +912,7 @@ function carry_action(cell, on)
 	end
 	act("pick_up_action", payload, "pick that up", function(r)
 		if r.how == "gripped" then
-			add_chat(nil, "it's heavy: someone has to take the other end (or press H for a helper)", C_DIM)
+			add_chat(nil, "it's heavy: someone has to take the other end (or press H for your golem)", C_DIM)
 		elseif r.how == "pocketed" then
 			add_chat(nil, "packed into your bag", C_OK)
 		end
@@ -1103,11 +1124,11 @@ function call_helper(id)
 	local payload = {}
 	payload.helper = id
 	act("call_helper_action", payload, "call for help", function(r)
-		add_chat(nil, "a helper is on the way", C_OK)
+		add_chat(nil, "your golem is on its way", C_OK)
 	end)
 end
 
--- H: the nearest helper, if we're holding one end of something.
+-- H: the nearest golem of ours, if we're holding one end of something.
 function call_nearest_helper(me)
 	if Carry.furniture(APP.my_id) == nil then
 		add_chat(nil, say_reason("nothing_to_help_with"), C_DIM)
@@ -1119,13 +1140,15 @@ function call_nearest_helper(me)
 		local dx = h.av.x - me.x
 		local dy = h.av.y - me.y
 		local d = dx * dx + dy * dy
-		if best == nil or d < best_d then
+		if Golem.mine(h) and (best == nil or d < best_d) then
 			best = id
 			best_d = d
 		end
 	end
 	if best ~= nil then
 		call_helper(best)
+	else
+		add_chat(nil, "you've no golem here to help: a clay one's made by hand (the book)", C_DIM)
 	end
 end
 

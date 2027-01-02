@@ -184,6 +184,21 @@ pub const KINDS: &[Kind] = &[
         carriers: 1,
         itemizable: true,
     },
+    // where clay is fired and ore smelted, and runes are drawn
+    Kind {
+        name: "kiln",
+        size: (1, 1, 2),
+        slots: 0,
+        carriers: 1,
+        itemizable: true,
+    },
+    Kind {
+        name: "rune_table",
+        size: (1, 1, 1),
+        slots: 0,
+        carriers: 1,
+        itemizable: true,
+    },
     Kind {
         name: "loom",
         size: (2, 1, 2),

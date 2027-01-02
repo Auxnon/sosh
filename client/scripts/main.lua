@@ -513,6 +513,10 @@ function bind_actions(ch)
 	ch.on["ship_block"] = function(p)
 		Ships.block(p)
 	end
+	ch.on["helper"] = function(p)
+		Helpers.set(p)
+	end
+	ch.on["helper_gone"] = Golem.gone
 	ch.on["helpers"] = function(p)
 		local rows = p.rows
 		for i = 1, #rows do
@@ -793,8 +797,8 @@ function world_frame()
 		end
 		-- walked away from what we had open
 		if Bag.box ~= nil then
-			local f = Furn.pieces[Bag.box]
-			if f == nil or f.lifted or not in_reach(me, f.origin, f.on) then
+			local f = Bag.opened()
+			if f == nil or f.lifted or not Bag.near(me, f) then
 				Bag.box = nil
 			end
 		end

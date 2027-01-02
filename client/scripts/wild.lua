@@ -516,7 +516,9 @@ end
 
 function Wild.wick()
 	for id, h in pairs(Helpers.list) do
-		return h.av
+		if h.golem == nil then
+			return h.av
+		end
 	end
 	return nil
 end

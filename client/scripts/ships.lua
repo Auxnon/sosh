@@ -382,7 +382,8 @@ function Helpers.init()
 	Helpers.list = {}
 end
 
--- A snapshot entry: {id, name, x, y, z, heading}.
+-- A snapshot entry: {id, name, x, y, z, heading}, and for a golem
+-- {golem, owner, hp, max, follow, slots}.
 function Helpers.add(p)
 	local h = {}
 	h.id = p.id
@@ -392,11 +393,29 @@ function Helpers.add(p)
 	h.z = p.z
 	-- hoisted: a call in the first argument miscompiles (SILT-BUGS.md #1)
 	local key = Helpers.key(p.id)
-	local av = Avatar.new(key, p.name, p.x, p.y, p.z, 0, 0)
+	local look = nil
+	if p.golem ~= nil then
+		look = {}
+		look.golem = p.golem
+	end
+	local av = Avatar.new(key, p.name, p.x, p.y, p.z, 0, 0, look)
 	av.heading = p.heading
 	av.helper_id = p.id
 	h.av = av
+	if p.golem ~= nil then
+		Golem.set(h, p)
+	end
 	Helpers.list[p.id] = h
+end
+
+-- A `helper` event: a golem woke, or something about it changed.
+function Helpers.set(p)
+	local h = Helpers.list[p.id]
+	if h == nil then
+		Helpers.add(p)
+		return
+	end
+	Golem.set(h, p)
 end
 
 function Helpers.sync(list)

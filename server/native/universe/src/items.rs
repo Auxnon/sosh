@@ -87,6 +87,17 @@ pub const ITEMS: &[ItemInfo] = &[
     plain("wool"),
     plain("yarn"),
     plain("cloth"),
+    // what golems are made of, and golems themselves, asleep: placed, one
+    // wakes (`sim/golems.rs`)
+    plain("clay"),
+    plain("ore"),
+    plain("porcelain"),
+    plain("ingot"),
+    plain("rune"),
+    single("golem_clay"),
+    single("golem_porcelain"),
+    single("golem_stone"),
+    single("golem_metal"),
     // the wilderness's: what's found there, and weapons to go in with
     plain("stick"),
     plain("berries"),
@@ -104,6 +115,8 @@ pub const ITEMS: &[ItemInfo] = &[
     furniture("veneer", 1),
     furniture("bench", 1),
     furniture("spinning_wheel", 1),
+    furniture("kiln", 1),
+    furniture("rune_table", 1),
     ItemInfo {
         name: "drawer",
         stack: 4,

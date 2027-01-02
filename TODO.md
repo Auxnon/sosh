@@ -32,6 +32,22 @@ can see your IP address, which has to be agreed to.
       call, a speed cap, a monthly cut-off and a billing alert. Count how many
       calls fail first. It would also allow a "hide my IP" setting.
 
+## Golems
+
+Built, with guesses to confirm. (`server/native/universe/src/sim/golems.rs`)
+
+- [ ] Clay comes out of one dug dirt in four, ore out of one stone in eight.
+- [ ] Three each in one place. Health 40, 60, 180 and 260, pockets 2, 6, 4 and
+      8, for clay, porcelain, stone and metal.
+- [ ] A fallen golem loses each part one time in ten.
+- [ ] They don't fight; they draw the animals off you. Should stone and metal
+      ones hit back?
+- [ ] If you die in the wilderness, a golem following you comes home too, but
+      puts down what it was carrying, or it'd be a way to keep what you found.
+- [ ] They can't board airships yet: they wait ashore, and catch up when you
+      land or cross into another universe.
+- [ ] Porter and Hob are gone. Wick stays by the balloon, still a person.
+
 ## The wilderness
 
 Built, with a guess wherever the idea left room. Each guess is easy to change;

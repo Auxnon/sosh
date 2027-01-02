@@ -67,6 +67,21 @@ defmodule Sosh.Universe do
   def steer(_u, _user, _helm), do: err()
   def arrive(_u, _cargo, _from), do: err()
   def call_helper(_u, _user, _id), do: err()
+
+  # Golems (`sim/golems.rs`): whose they are goes by player name, which
+  # `keeper` ties a connection to; `take_golems` answers JSON for
+  # `put_golems` in the universe their owner went to, or nil.
+  def keeper(_u, _user, _name), do: err()
+  def keeper_name(_u, _user), do: err()
+  def has_keeper(_u, _name), do: err()
+  def golem_owner(_u, _id), do: err()
+  def wake_golem(_u, _name, _on, _pos, _item, _bag), do: err()
+  def bid_golem(_u, _name, _at, _id, _follow), do: err()
+  def pack_golem(_u, _name, _at, _id, _bag), do: err()
+  def golem_pocket(_u, _name, _at, _id, _slot, _out, _bag), do: err()
+  def take_golems(_u, _name), do: err()
+  def put_golems(_u, _json, _at), do: err()
+  def golems_unload(_u, _name), do: err()
   def tick(_u, _now_ms, _players), do: err()
   def drain(_u), do: err()
   def snapshot(_u), do: err()

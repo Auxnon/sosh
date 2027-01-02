@@ -54,6 +54,15 @@ defmodule SoshWeb.ActionChannelTest do
     end
   end
 
+  # Wake golem `item` at `pos`: its id.
+  defp wake(actions, item, pos) do
+    {:ok, _} = Players.update_bag("builder", &Sosh.Universe.bag_give(&1, item, 1))
+    ref = push(actions, "place_action", %{"position" => pos, "item" => item})
+    assert_reply(ref, :ok, _)
+    assert_broadcast("helper", %{id: id, golem: ^item, owner: "builder", follow: true})
+    id
+  end
+
   # Stand on `ship` at `local` in its frame.
   defp aboard(actions, ship, local),
     do: Lobby.update(actions.assigns.user_id, %{on: ship.id, local: local, v: [0, 0]})
@@ -76,7 +85,7 @@ defmodule SoshWeb.ActionChannelTest do
     assert %{at: at, length: 900_000} = reply.day
     assert at in 0..899_999
     assert count(reply.bag, "wood") == 24
-    assert [%{name: "Porter"}, %{name: "Hob"}] = reply.helpers
+    assert reply.helpers == []
     assert [%{pilot: nil, blocks: [[_, _, _, _] | _]}] = reply.ships
     assert %{kinds: kinds, items: _, bag_slots: 16} = reply.catalog
 
@@ -423,7 +432,7 @@ defmodule SoshWeb.ActionChannelTest do
       assert Players.bag("builder") |> Enum.find(&match?({"stone", _}, &1))
     end
 
-    test "heavy furniture takes two; a helper can be one", %{actions: actions} do
+    test "heavy furniture takes two; a golem can be one", %{actions: actions} do
       dresser = make(actions, "dresser", [2, -2, 0])
 
       ref = push(actions, "pick_up_action", %{"furniture" => dresser})
@@ -442,12 +451,14 @@ defmodule SoshWeb.ActionChannelTest do
       assert_reply(ref, :ok, _)
       assert Sim.block(@plaza, {3, -4, 0}) == World.block_ids()["furniture"]
 
-      # this time a helper takes the other end
+      # this time a golem takes the other end
       stand(actions, [2.5, -2.5, 0])
+      golem = wake(actions, "golem_clay", [1, -2, 0])
+      ref = push(theirs, "golem_action", %{"golem" => golem, "follow" => false})
+      assert_reply(ref, :error, %{reason: "not_yours"})
       ref = push(actions, "pick_up_action", %{"furniture" => dresser})
       assert_reply(ref, :ok, %{how: "gripped"})
-      %{helpers: [%{id: porter} | _]} = Sim.snapshot(@plaza)
-      ref = push(actions, "call_helper_action", %{"helper" => porter})
+      ref = push(actions, "call_helper_action", %{"helper" => golem})
       assert_reply(ref, :ok)
 
       now = System.os_time(:millisecond)
@@ -458,7 +469,30 @@ defmodule SoshWeb.ActionChannelTest do
         if f.lifted, do: {:halt, t}, else: {:cont, t + 100}
       end)
 
-      assert_broadcast("furniture", %{id: ^dresser, lifted: true, helpers: [^porter]})
+      assert_broadcast("furniture", %{id: ^dresser, lifted: true, helpers: [^golem]})
+    end
+
+    test "a golem wakes, holds things, waits, and packs up", %{actions: actions} do
+      golem = wake(actions, "golem_porcelain", [1, 1, 0])
+      wood = Enum.find_index(Players.bag("builder"), &match?({"wood", _}, &1))
+      {"wood", n} = Enum.at(Players.bag("builder"), wood)
+      ref = push(actions, "stash_action", %{"furniture" => golem, "slot" => wood})
+      assert_reply(ref, :ok, %{bag: bag})
+      assert count(bag, "wood") == 0
+      assert_broadcast("helper", %{id: ^golem, slots: [["wood", ^n] | _]})
+
+      ref = push(actions, "golem_action", %{"golem" => golem, "follow" => false})
+      assert_reply(ref, :ok)
+      assert_broadcast("helper", %{id: ^golem, follow: false})
+      ref = push(actions, "golem_action", %{"golem" => golem, "pack" => true})
+      assert_reply(ref, :error, %{reason: "not_empty"})
+      ref = push(actions, "take_action", %{"furniture" => golem, "slot" => 0})
+      assert_reply(ref, :ok, %{bag: bag})
+      assert count(bag, "wood") == n
+      ref = push(actions, "golem_action", %{"golem" => golem, "pack" => true})
+      assert_reply(ref, :ok, %{bag: bag})
+      assert count(bag, "golem_porcelain") == 1
+      assert_broadcast("helper_gone", %{id: ^golem, fell: false})
     end
 
     test "small empty furniture packs into the bag and back out", %{actions: actions} do

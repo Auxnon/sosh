@@ -30,6 +30,8 @@ pub enum Gesture {
     Spin,
     /// Swipes across the loom (along x), back and forth.
     Weave,
+    /// A rune's circle, drawn round in one go.
+    Inscribe,
 }
 
 pub const GESTURES: &[Gesture] = &[
@@ -38,6 +40,7 @@ pub const GESTURES: &[Gesture] = &[
     Gesture::Veneer,
     Gesture::Spin,
     Gesture::Weave,
+    Gesture::Inscribe,
 ];
 
 impl Gesture {
@@ -48,6 +51,7 @@ impl Gesture {
             Gesture::Veneer => "veneer",
             Gesture::Spin => "spin",
             Gesture::Weave => "weave",
+            Gesture::Inscribe => "inscribe",
         }
     }
 
@@ -69,7 +73,7 @@ pub struct Step {
 }
 
 /// The kinds of furniture that are stations.
-pub const STATIONS: &[&str] = &["veneer", "bench", "spinning_wheel", "loom"];
+pub const STATIONS: &[&str] = &["veneer", "bench", "spinning_wheel", "loom", "kiln", "rune_table"];
 
 const fn step(
     id: &'static str,
@@ -90,6 +94,8 @@ const fn step(
 use Gesture::*;
 
 const BENCH: Option<&str> = Some("bench");
+const KILN: Option<&str> = Some("kiln");
+const RUNES: Option<&str> = Some("rune_table");
 
 pub const STEPS: &[Step] = &[
     // parts
@@ -125,6 +131,18 @@ pub const STEPS: &[Step] = &[
     // Swords are only ever found
     step("club", &[("wood", 3)], 1, None, Assemble),
     step("spear", &[("post", 2), ("stone", 2)], 1, BENCH, Assemble),
+    // golems (`sim/golems.rs`). Clay comes out of dirt and ore out of stone
+    // now and then; the kiln fires one and smelts the other. Runes are what
+    // keeps a golem's mind on the job: mud and grass holds none
+    step("kiln", &[("stone", 8), ("clay", 2)], 1, None, Assemble),
+    step("rune_table", &[("plank", 2), ("stone", 4)], 1, BENCH, Assemble),
+    step("porcelain", &[("clay", 2), ("wood", 1)], 2, KILN, Assemble),
+    step("ingot", &[("ore", 2), ("wood", 1)], 1, KILN, Assemble),
+    step("rune", &[("stone", 2)], 2, RUNES, Inscribe),
+    step("golem_clay", &[("clay", 2), ("dirt", 6), ("grass", 4)], 1, None, Assemble),
+    step("golem_porcelain", &[("porcelain", 6), ("rune", 2)], 1, RUNES, Assemble),
+    step("golem_stone", &[("stone", 16), ("rune", 3)], 1, RUNES, Assemble),
+    step("golem_metal", &[("ingot", 6), ("rune", 4)], 1, RUNES, Assemble),
     step("fang_spear", &[("spear", 1), ("fang", 2), ("hide", 1)], 1, BENCH, Assemble),
 ];
 
@@ -164,7 +182,7 @@ pub fn score(g: Gesture, stroke: &[(f64, f64)]) -> f64 {
         Assemble => 1.0,
         Saw => saw(&pts),
         Veneer => veneer(&pts),
-        Spin => spin(&pts),
+        Spin | Inscribe => spin(&pts),
         Weave => weave(&pts),
     };
     s.clamp(0.0, 1.0)

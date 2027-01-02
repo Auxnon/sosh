@@ -52,6 +52,8 @@ rustler::atoms! {
     sheep,
     foe,
     foe_gone,
+    helper,
+    helper_gone,
     foe_strike,
     health,
     died,
@@ -272,6 +274,30 @@ fn ship_term<'a>(env: Env<'a>, s: &Ship) -> Term<'a> {
     )
 }
 
+/// A helper; if it's a golem, its kind, whose it is, how it's holding up
+/// and what's in its pockets.
+fn helper_term<'a>(env: Env<'a>, h: &sim::Helper) -> Term<'a> {
+    let mut all = vec![
+        ("id", h.id.encode(env)),
+        ("name", h.name.encode(env)),
+        ("x", h.x.encode(env)),
+        ("y", h.y.encode(env)),
+        ("z", h.z.encode(env)),
+        ("heading", h.heading.encode(env)),
+    ];
+    if let Some(g) = h.golem.as_ref() {
+        all.extend([
+            ("golem", g.kind.item.encode(env)),
+            ("owner", g.owner.encode(env)),
+            ("hp", g.hp.encode(env)),
+            ("max", g.kind.hp.encode(env)),
+            ("follow", g.follow.encode(env)),
+            ("slots", slots(env, &g.slots)),
+        ]);
+    }
+    map(env, &all)
+}
+
 /// An animal of the wilderness.
 fn foe_term<'a>(env: Env<'a>, f: &Foe) -> Term<'a> {
     map(
@@ -354,6 +380,14 @@ fn event_term<'a>(env: Env<'a>, sim: &Sim, e: Event) -> Option<Term<'a>> {
                 map(env, &[("id", id.encode(env)), ("woolly", sh.woolly.encode(env))]),
             )
         }
+        Event::Helper(id) => (
+            helper(),
+            helper_term(env, sim.helpers.iter().find(|h| h.id == id)?),
+        ),
+        Event::HelperGone(id, fell) => (
+            helper_gone(),
+            map(env, &[("id", id.encode(env)), ("fell", fell.encode(env))]),
+        ),
         Event::Foe(id) => (foe(), foe_term(env, sim.foe(id)?)),
         Event::FoeGone(id, dead) => (
             foe_gone(),
@@ -854,6 +888,106 @@ fn call_helper(env: Env, u: Uni, user: String, id: u32) -> NifResult<Term> {
     Ok(done(env, lock(&u)?.call_helper(&user, id)))
 }
 
+// -- golems (`sim/golems.rs`)
+
+/// Connection `user` is the player `name`.
+#[rustler::nif]
+fn keeper(u: Uni, user: String, name: String) -> NifResult<()> {
+    lock(&u)?.keeper(&user, &name);
+    Ok(())
+}
+
+/// Who connection `user` is, if they're here.
+#[rustler::nif]
+fn keeper_name(u: Uni, user: String) -> NifResult<Option<String>> {
+    Ok(lock(&u)?.keeper_name(&user).map(str::to_string))
+}
+
+#[rustler::nif]
+fn has_keeper(u: Uni, name: String) -> NifResult<bool> {
+    Ok(lock(&u)?.has_keeper(&name))
+}
+
+/// Whose golem `id` is; nil if it isn't one.
+#[rustler::nif]
+fn golem_owner(u: Uni, id: u32) -> NifResult<Option<String>> {
+    Ok(lock(&u)?.golem_owner(id).map(str::to_string))
+}
+
+/// Wake golem `item` from the bag at `p`: `{:ok, bag}`.
+#[rustler::nif]
+fn wake_golem(env: Env, u: Uni, name: String, on: u32, p: Pos, item: String, bag: BagTerm) -> NifResult<Term> {
+    let mut b = bag_in(bag);
+    Ok(match lock(&u)?.wake_golem(&name, on, p, &item, &mut b) {
+        Ok(_) => (ok(), bag_out(b)).encode(env),
+        Err(e) => fail(env, e),
+    })
+}
+
+#[rustler::nif]
+fn bid_golem(env: Env, u: Uni, name: String, at: Feet, id: u32, follow: bool) -> NifResult<Term> {
+    Ok(done(env, lock(&u)?.bid_golem(&name, at, id, follow)))
+}
+
+/// Pack golem `id` into the bag: `{:ok, bag}`.
+#[rustler::nif]
+fn pack_golem(env: Env, u: Uni, name: String, at: Feet, id: u32, bag: BagTerm) -> NifResult<Term> {
+    let mut b = bag_in(bag);
+    Ok(match lock(&u)?.pack_golem(&name, at, id, &mut b) {
+        Ok(()) => (ok(), bag_out(b)).encode(env),
+        Err(e) => fail(env, e),
+    })
+}
+
+/// Bag slot `slot` into golem `id`, or (`out`) its slot into the bag:
+/// `{:ok, bag}`.
+#[rustler::nif]
+#[allow(clippy::too_many_arguments)]
+fn golem_pocket(
+    env: Env,
+    u: Uni,
+    name: String,
+    at: Feet,
+    id: u32,
+    slot: usize,
+    out: bool,
+    bag: BagTerm,
+) -> NifResult<Term> {
+    let mut b = bag_in(bag);
+    Ok(match lock(&u)?.golem_pocket(&name, at, id, &mut b, slot, out) {
+        Ok(()) => (ok(), bag_out(b)).encode(env),
+        Err(e) => fail(env, e),
+    })
+}
+
+/// `name`'s following golems, out of this universe: JSON for `put_golems`
+/// in another, nil if there are none.
+#[rustler::nif]
+fn take_golems(u: Uni, name: String) -> NifResult<Option<String>> {
+    let going = lock(&u)?.take_golems(&name);
+    if going.is_empty() {
+        return Ok(None);
+    }
+    serde_json::to_string(&going).map(Some).map_err(|e| Error::Term(Box::new(e.to_string())))
+}
+
+#[rustler::nif]
+fn put_golems(env: Env, u: Uni, json: String, at: Feet) -> NifResult<Term> {
+    match serde_json::from_str(&json) {
+        Ok(golems) => {
+            lock(&u)?.put_golems(golems, at);
+            Ok(ok().encode(env))
+        }
+        Err(e) => Ok(fail(env, &e.to_string())),
+    }
+}
+
+#[rustler::nif]
+fn golems_unload(u: Uni, name: String) -> NifResult<()> {
+    lock(&u)?.golems_unload(&name);
+    Ok(())
+}
+
 /// Advance to `now_ms` with players standing where `players` say
 /// (`{id, on, {x, y, z}}`). Returns `{cows, moos, ships, helpers, sheep,
 /// foes}`: rows of `{id, x, y, z, heading}` for the cows, helpers, sheep and
@@ -935,19 +1069,7 @@ fn snapshot<'a>(env: Env<'a>, u: Uni) -> NifResult<Term<'a>> {
     let helpers: Vec<Term> = s
         .helpers
         .iter()
-        .map(|h| {
-            map(
-                env,
-                &[
-                    ("id", h.id.encode(env)),
-                    ("name", h.name.encode(env)),
-                    ("x", h.x.encode(env)),
-                    ("y", h.y.encode(env)),
-                    ("z", h.z.encode(env)),
-                    ("heading", h.heading.encode(env)),
-                ],
-            )
-        })
+        .map(|h| helper_term(env, h))
         .collect();
     Ok(map(
         env,

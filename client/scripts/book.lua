@@ -69,6 +69,7 @@ GESTURE_TEXT = {
 	saw = "draw one straight line square across the plank",
 	veneer = "one long straight stroke along the block, end to end",
 	spin = "circle the wheel once, evenly",
+	inscribe = "draw the rune's circle in one go, evenly",
 	weave = "swipe across the loom and back, four times",
 	assemble = "put the parts together",
 }
@@ -77,6 +78,10 @@ RAW_HINTS = {
 	wool = "shear a sheep",
 	wood = "dig a tree",
 	stone = "dig stone",
+	clay = "turns up in dug dirt",
+	ore = "turns up in dug stone",
+	dirt = "dig under the grass",
+	grass = "dig grass",
 }
 
 function Book.init()

@@ -22,6 +22,9 @@ defmodule Sosh.Player do
     # bag they had: %{"from" => [gx, gy], "at" => [x, y, z] | nil, "bag" => slots}
     field :wild, :map
 
+    # golems between two universes with them, as JSON (`Sosh.Sim.keeper/4`)
+    field :golems, {:array, :string}, default: []
+
     timestamps(type: :utc_datetime)
   end
 end

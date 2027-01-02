@@ -168,8 +168,8 @@ sofa or rock with the walk tool to sit on it; moving gets you up. Chests,
 drawers, dressers, bookshelves and wardrobes hold things. Most furniture
 stays whole: carry it (one thing at a time) to move it. Drawers and stools
 pack into the bag when empty. Dressers and wardrobes are heavy (so are sofas
-and bookshelves) and take two to lift: another player, or a helper (Porter
-and Hob on the plaza; one on every home island). Digging furniture breaks
+and bookshelves) and take two to lift: another player, or a golem
+of your own. Digging furniture breaks
 it: half of what it was made of comes back, and everything it held. Whatever
 doesn't fit in your bag is left in a sack. Clicking empty furniture with the
 walk tool offers to **break** it for three quarters of its parts (the button
@@ -216,8 +216,14 @@ into cloth.
 - **I**: the bag. With furniture open, click a bag slot to put that stack
   in and a furniture slot to take it out. Otherwise clicking a slot picks
   it to build with. **Esc** closes it.
-- **H**: holding one end of something heavy, ask the nearest helper for
-  the other. Clicking a helper with the carry tool does the same.
+- **Golems** are made from the book and wake where they're placed. Click
+  yours for its pockets, and to have it follow, wait or pack up. Clay ones
+  (by hand, from clay, dirt and grass) lose the thread now and then; the
+  porcelain, stone and metal ones need runes from a rune table, and a kiln.
+  One that follows comes along everywhere, the wilderness included, where
+  it can be killed: it leaves what it held and most of its parts.
+- **H**: holding one end of something heavy, ask your nearest golem for
+  the other. Clicking it with the carry tool does the same.
 - **B**: take the helm you're standing at, or let go of it. At the helm,
   **W / S** drive the ship ahead and astern, **A / D** turn it, and
   **Space / C** climb and sink.
@@ -423,7 +429,9 @@ Inside a server, the client also joins two channels for its universe:
     blueprints (`bad_request`).
   - `pick_up_action` (`position`, `cow`, `furniture` or `player`, a user
     id) and `put_down_action` (`rot`) carry things; `call_helper_action`
-    asks a helper for a hand. Someone carried sends `wiggle` (each move key
+    asks our golem for a hand. `golem_action` (`golem`, and `follow` or
+    `pack`) tells it to follow or wait, or packs it up; its pockets are
+    `stash_action`/`take_action` with its id as `furniture`. Someone carried sends `wiggle` (each move key
     press) and gets free after enough wiggles in quick succession.
   - `door_action` (`furniture`) goes through a hyperdoor, or a room's way
     out (`hyperexit`), and replies where you land (`on`, `at`, `heading`).
@@ -470,7 +478,8 @@ Inside a server, the client also joins two channels for its universe:
   everything as it changes: `block_changed`, `crop`, `cows`, `sheep`
   (rows like `cows`), `wool` (`id`, `woolly`: shorn or grown back), `moo`,
   `carry` (with `pinned`), `encumbered`, `furniture`/`furniture_gone`,
-  `site`/`site_gone`, `helpers`,
+  `site`/`site_gone`, `helpers`, `helper`/`helper_gone` (a golem woke or
+  changed; packed, off with its owner, or `fell`),
   `ship` (a whole ship: pose, pilot, blocks; `pocket` and `door` for a
   room), `ship_block`, `ships` (poses and velocities, ten times a second),
   `travel` when a ship crosses into the next universe with its riders, and

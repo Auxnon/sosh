@@ -321,6 +321,26 @@ defmodule SoshWeb.ActionChannel do
     |> answer(socket)
   end
 
+  # Tell our golem `golem` to follow us (`follow` true) or wait where it is.
+  # (One's woken by placing it, `place_action`, and its pockets are
+  # `stash_action` and `take_action` with its id as `furniture`.)
+  def handle_in("golem_action", %{"golem" => id, "follow" => follow}, socket)
+      when is_integer(id) and id >= 0 and is_boolean(follow) do
+    with :ok <- Sim.bid_golem(u(socket), user(socket), name(socket), id, follow) do
+      {:reply, :ok, socket}
+    end
+    |> answer(socket)
+  end
+
+  # Pack our golem `golem` into the bag, whole and its pockets empty.
+  # Replies {bag}.
+  def handle_in("golem_action", %{"golem" => id, "pack" => true}, socket) when is_integer(id) and id >= 0 do
+    with {:ok, bag} <- Sim.pack_golem(u(socket), user(socket), name(socket), id) do
+      {:reply, {:ok, %{bag: bag}}, socket}
+    end
+    |> answer(socket)
+  end
+
   def handle_in(_event, _payload, socket),
     do: {:reply, {:error, %{reason: "bad_request"}}, socket}
 

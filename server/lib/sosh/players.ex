@@ -148,6 +148,12 @@ defmodule Sosh.Players do
   def leave_wild(name, how) when how in [:alive, :dead],
     do: GenServer.call(__MODULE__, {:leave_wild, name, how})
 
+  @doc "`name`'s golems (JSON, `Universe.take_golems/2`) are on their way to whichever universe they're in."
+  def give_golems(name, json), do: GenServer.call(__MODULE__, {:give_golems, name, json})
+
+  @doc "The golems on their way with `name`, now the caller's to put down."
+  def take_golems(name), do: GenServer.call(__MODULE__, {:take_golems, name})
+
   @doc "They left universe `u` standing at `at`: they come back there."
   def left(name, u, at), do: GenServer.call(__MODULE__, {:left, name, u, at})
 
@@ -269,6 +275,17 @@ defmodule Sosh.Players do
     end
   end
 
+  def handle_call({:give_golems, name, json}, _from, state) do
+    {p, state} = fetch(state, name)
+    {:reply, :ok, keep(state, %{p | golems: p.golems ++ [json]})}
+  end
+
+  def handle_call({:take_golems, name}, _from, state) do
+    {p, state} = fetch(state, name)
+    state = if p.golems == [], do: state, else: keep(state, %{p | golems: []})
+    {:reply, p.golems, state}
+  end
+
   def handle_call({:deposit, name, slot}, _from, state) do
     {p, state} = fetch(state, name)
     room = @wallet_max - p.wallet
@@ -349,7 +366,7 @@ defmodule Sosh.Players do
   end
 
   defp new(name) do
-    p = %{name: name, universe: {0, 0}, at: nil, bag: Universe.starter_bag(), wallet: 0, crafting: %{}, stations: [], wild: nil}
+    p = %{name: name, universe: {0, 0}, at: nil, bag: Universe.starter_bag(), wallet: 0, crafting: %{}, stations: [], wild: nil, golems: []}
     store(p)
     p
   end
@@ -365,7 +382,8 @@ defmodule Sosh.Players do
       wallet: r.wallet || 0,
       crafting: clean_crafting(r.crafting || %{}),
       stations: clean_stations(r.stations || []),
-      wild: r.wild
+      wild: r.wild,
+      golems: r.golems || []
     }
   end
 
@@ -399,9 +417,10 @@ defmodule Sosh.Players do
         wallet: wallet,
         crafting: p.crafting,
         stations: p.stations,
-        wild: p.wild
+        wild: p.wild,
+        golems: p.golems
       },
-      on_conflict: {:replace, [:gx, :gy, :at, :bag, :wallet, :crafting, :stations, :wild, :updated_at]},
+      on_conflict: {:replace, [:gx, :gy, :at, :bag, :wallet, :crafting, :stations, :wild, :golems, :updated_at]},
       conflict_target: :name
     )
   end

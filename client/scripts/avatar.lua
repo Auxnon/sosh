@@ -127,6 +127,13 @@ function Avatar.new(id, name, x, y, z, face, anim, character)
 end
 
 function Avatar:spawn()
+	local look = self.character
+	if look ~= nil and look.golem ~= nil then
+		self.golem = look.golem
+		self.char = Golem.body(look.golem, self.x, self.y, self.z)
+		self:pose()
+		return
+	end
 	self.char = Character.new(self.character, self.x, self.y, self.z)
 	if self.face > 0 then
 		self.char:wear_face(RIG.faces[self.face])
@@ -870,6 +877,10 @@ end
 -- (waist.l/r) as the arms do at the collarbones. Elbows (wrist.l/r) and
 -- knees (leg.l/r) bend about local x: + forward, so knees bend by -.
 function Avatar:pose()
+	if self.golem ~= nil then
+		Golem.pose(self)
+		return
+	end
 	local h = self.heading
 	local t = self.t
 	local holding = Carry.holds(self)

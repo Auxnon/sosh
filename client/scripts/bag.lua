@@ -76,6 +76,17 @@ ITEM_COLORS = {
 	bench = "A87848",
 	spinning_wheel = "B07850",
 	loom = "8A5A3C",
+	kiln = "B06048",
+	rune_table = "686E7C",
+	clay = "A8785A",
+	ore = "787C88",
+	porcelain = "F2F4F8",
+	ingot = "A8B0C2",
+	rune = "848892",
+	golem_clay = "86604A",
+	golem_porcelain = "F2F4F8",
+	golem_stone = "848892",
+	golem_metal = "5C6274",
 }
 
 -- Item icons: 8 units square at (x, y) on image `im` (the gui, or a page
@@ -153,6 +164,28 @@ function Icons.draw(im, item, x, y, u)
 		im:rect(x + u, y + 2 * u, 6 * u, 2 * u, c)
 		im:rect(x + 3 * u, y + 4 * u, 2 * u, 3 * u, "78542F")
 		im:rect(x + 2 * u, y + 7 * u, 4 * u, u, "78542F")
+	elseif name == "clay" then
+		im:rrect(x, y + 2 * u, 8 * u, 6 * u, 2 * u, c)
+		im:rrect(x + u, y + u, 5 * u, 4 * u, 2 * u, "BC8E70")
+	elseif name == "ore" then
+		im:rrect(x, y + u, 8 * u, 7 * u, 2 * u, c)
+		im:rect(x + 2 * u, y + 3 * u, 2 * u, u, "E0A058")
+		im:rect(x + 5 * u, y + 2 * u, u, 2 * u, "E0A058")
+		im:rect(x + 4 * u, y + 5 * u, 2 * u, 2 * u, "E0A058")
+	elseif name == "porcelain" then
+		im:rrect(x, y + 2 * u, 8 * u, 5 * u, 2 * u, c)
+		im:rect(x + u, y + 4 * u, 6 * u, u, "3A5CB0")
+	elseif name == "ingot" then
+		im:rect(x + u, y + 2 * u, 6 * u, 2 * u, "CCD2E0")
+		im:rect(x, y + 4 * u, 8 * u, 3 * u, c)
+	elseif name == "rune" then
+		im:rrect(x + u, y, 6 * u, 8 * u, u, c)
+		im:rect(x + 3 * u, y + u, u, 6 * u, "60ECE2")
+		im:rect(x + 4 * u, y + 2 * u, u, u, "60ECE2")
+		im:rect(x + 5 * u, y + 3 * u, u, u, "60ECE2")
+		im:rect(x + 2 * u, y + 5 * u, u, u, "60ECE2")
+	elseif GOLEMS[name] ~= nil then
+		Icons.golem(im, name, x, y, u, c)
 	elseif name == "meat" then
 		im:rrect(x, y + u, 6 * u, 6 * u, 2 * u, c)
 		im:rect(x + 2 * u, y + 3 * u, 2 * u, 2 * u, "F0B8A0")
@@ -172,6 +205,26 @@ function Icons.draw(im, item, x, y, u)
 		im:rect(x + 2 * u, y, 4 * u, u, "B89A6A")
 	else
 		im:rrect(x, y, 8 * u, 8 * u, u, c)
+	end
+end
+
+GOLEM_EYES = { golem_clay = "2C2422", golem_porcelain = "3A5CB0", golem_stone = "60ECE2", golem_metal = "FF9630" }
+
+-- A golem asleep in the bag: head, shoulders, fists.
+function Icons.golem(im, name, x, y, u, c)
+	local eye = GOLEM_EYES[name]
+	im:rect(x + 2 * u, y, 4 * u, 3 * u, c)
+	im:rect(x, y + 3 * u, 8 * u, 3 * u, c)
+	im:rect(x, y + 6 * u, 2 * u, u, c)
+	im:rect(x + 6 * u, y + 6 * u, 2 * u, u, c)
+	im:rect(x + 2 * u, y + 6 * u, u, 2 * u, c)
+	im:rect(x + 5 * u, y + 6 * u, u, 2 * u, c)
+	im:rect(x + 2 * u, y + u, u, u, eye)
+	im:rect(x + 5 * u, y + u, u, u, eye)
+	if name == "golem_clay" then
+		im:rect(x + 2 * u, y, 4 * u, u, "60A044")
+	else
+		im:rect(x + 3 * u, y + 4 * u, 2 * u, u, eye)
 	end
 end
 
@@ -305,7 +358,7 @@ function Bag.placeable()
 		local s = Bag.slots[i]
 		if s[1] ~= nil and not seen[s[1]] then
 			local info = Furn.item(s[1])
-			if info ~= nil and (info.block ~= nil or info.furniture ~= nil) then
+			if info ~= nil and (info.block ~= nil or info.furniture ~= nil or GOLEMS[s[1]] ~= nil) then
 				seen[s[1]] = true
 				table.insert(out, s[1])
 			end
@@ -314,7 +367,32 @@ function Bag.placeable()
 	return out
 end
 
--- Open furniture `id`'s insides beside the bag.
+-- What's open beside the bag: furniture, or a golem (they share ids).
+function Bag.opened()
+	if Bag.box == nil then
+		return nil
+	end
+	local f = Furn.pieces[Bag.box]
+	if f ~= nil then
+		return f
+	end
+	local h = Helpers.list[Bag.box]
+	if h ~= nil and h.golem ~= nil then
+		return h
+	end
+	return nil
+end
+
+-- Whether we can still reach into `f`, what's open.
+function Bag.near(me, f)
+	if f.golem ~= nil then
+		local at = { f.av.x, f.av.y, f.av.z }
+		return in_reach(me, at, nil)
+	end
+	return in_reach(me, f.origin, f.on)
+end
+
+-- Open furniture `id`'s insides, or golem `id`'s pockets, beside the bag.
 function Bag.open_box(id)
 	Bag.box = id
 	Bag.open = true
@@ -343,10 +421,7 @@ function Bag.layout(bottom)
 	L.bag_h = rows * SLOT_H + LH * 2 + PAD * 5
 	L.bag_y = bottom - L.bag_h
 	L.box = nil
-	local f = nil
-	if Bag.box ~= nil then
-		f = Furn.pieces[Bag.box]
-	end
+	local f = Bag.opened()
 	if f ~= nil then
 		local n = #f.slots
 		local brows = flr((n + cols - 1) / cols)
@@ -511,10 +586,7 @@ function Bag.slot_of(src, i)
 	if src == "bag" then
 		return Bag.slots[i]
 	end
-	local f = nil
-	if Bag.box ~= nil then
-		f = Furn.pieces[Bag.box]
-	end
+	local f = Bag.opened()
 	if f == nil then
 		return nil
 	end
@@ -935,7 +1007,7 @@ function Bag.draw(bottom)
 		Bag.amount = nil
 		return
 	end
-	if Bag.box ~= nil and Furn.pieces[Bag.box] == nil then
+	if Bag.box ~= nil and Bag.opened() == nil then
 		Bag.box = nil -- broken or carried off
 	end
 	local L = Bag.layout(bottom)
@@ -950,6 +1022,8 @@ function Bag.draw(bottom)
 		local title = L.box.kind
 		if L.box.kind == "sack" then
 			title = "sack (what didn't fit)"
+		elseif L.box.golem ~= nil then
+			title = Golem.title(L.box)
 		end
 		local bi = Bag.grid(title, L.box.slots, L.x, L.box_y, L.w, L.box_h, "box")
 		if bi ~= nil then
@@ -957,8 +1031,10 @@ function Bag.draw(bottom)
 			hover.src = "box"
 			hover.i = bi
 		end
+		if L.box.golem ~= nil then
+			Golem.buttons(L.box, L.x + L.w - PAD, L.box_y + PAD - 1)
 		-- empty, and made from a recipe: it can be broken for its parts
-		if Bag.box_empty(L.box) and Recipes.making[L.box.kind] ~= nil then
+		elseif Bag.box_empty(L.box) and Recipes.making[L.box.kind] ~= nil then
 			local bx = L.x + L.w - PAD - 44
 			if UI.button("break", bx, L.box_y + PAD - 1, 44, 12) then
 				ask_break(L.box)

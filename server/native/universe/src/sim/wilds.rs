@@ -225,6 +225,7 @@ impl Sim {
             task_ms: 0,
             sent: None,
             pen: None,
+            golem: None,
         });
         s
     }
@@ -440,9 +441,13 @@ impl Sim {
             .filter(|(id, ..)| w.vitals.get(id).is_some_and(|v| v.hp > 0.0))
             .cloned()
             .collect();
+        // golems are as good as people to an animal
+        let prey: Vec<_> = alive.iter().cloned().chain(self.golem_feet()).collect();
         for f in w.foes.iter_mut() {
-            if let Some(prey) = self.step_foe(f, now_ms, dt, &alive) {
-                if let Some(v) = w.vitals.get_mut(&prey).filter(|v| v.hp > 0.0) {
+            if let Some(prey) = self.step_foe(f, now_ms, dt, &prey) {
+                if let Some(id) = golems::of_prey(&prey) {
+                    self.hurt_golem(id, f.kind.hit);
+                } else if let Some(v) = w.vitals.get_mut(&prey).filter(|v| v.hp > 0.0) {
                     v.hp = (v.hp - f.kind.hit as f64).max(0.0);
                     v.hurt_ms = now_ms;
                     v.said = v.hp.ceil() as u32;

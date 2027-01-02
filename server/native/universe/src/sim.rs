@@ -12,7 +12,7 @@
 //!
 //! **Time.** A universe counts world ticks (`TICK_MS` each) while someone
 //! is in it. When everyone has left it sleeps: only `ambient` systems run
-//! (ships fly home, a universe without one builds one, helpers and cows go
+//! (ships fly home, a universe without one builds one, cows go
 //! home). Growth doesn't tick at all; on waking it catches up on every tick
 //! it slept through at once, since crops grow on the tick count alone.
 //!
@@ -61,6 +61,7 @@ use crate::terrain::{
     POT, SCAFFOLD, STONE, WATER,
 };
 
+pub mod golems;
 mod wilds;
 pub use wilds::{Foe, Struck, Wild, HEALTH};
 #[cfg(test)]
@@ -69,6 +70,9 @@ pub use wilds::BEAST_MS;
 /// How often digging stone turns up a bag of marbles, and how many are in it.
 pub const MARBLE_FIND_CHANCE: f64 = 1.0 / 12.0;
 pub const MARBLE_FIND: (u32, u32) = (5, 60);
+/// How often there's ore in dug stone, and clay in dug dirt.
+pub const ORE_FIND_CHANCE: f64 = 1.0 / 8.0;
+pub const CLAY_FIND_CHANCE: f64 = 1.0 / 4.0;
 /// How far something dropped falls to whatever is under it.
 pub const DROP_FALL: i32 = 12;
 
@@ -177,6 +181,8 @@ pub struct Helper {
     sent: Option<(f64, f64, f64, f64)>,
     /// The pocket room it came into, carrying with someone.
     pub pen: Option<u32>,
+    /// Somebody's golem (`golems`), rather than someone who lives here.
+    pub golem: Option<golems::Golem>,
 }
 
 /// What a player has in their hands.
@@ -281,6 +287,9 @@ pub enum Event {
     Sheep(u32),
     /// In the wilderness: an animal appeared or was hurt; is gone, killed
     /// or not; draws back to strike.
+    /// A golem woke, or changed; is gone, and whether it fell.
+    Helper(u32),
+    HelperGone(u32, bool),
     Foe(u32),
     FoeGone(u32, bool),
     FoeStrike(u32),
@@ -353,6 +362,8 @@ pub struct Saved {
     /// lying in them has been put out once already.
     #[serde(default)]
     pub explored: Vec<(i32, i32)>,
+    #[serde(default, deserialize_with = "readable")]
+    pub golems: Vec<golems::Packed>,
 }
 
 /// The entries of a saved list that still read: one saved in an older
@@ -382,6 +393,8 @@ pub struct Sim {
     pub sites: HashMap<u32, Site>,
     pub ships: Vec<Ship>,
     pub helpers: Vec<Helper>,
+    /// Who each connection here is, by name: whose golems it leads.
+    keepers: HashMap<String, String>,
     holders: HashMap<String, Holder>,
     /// Who's overencumbered: where they're stuck, and whether they've been
     /// said to stray from it since they were last put back.
@@ -409,8 +422,6 @@ pub struct Sim {
     rng: Rng,
 }
 
-const HELPER_NAMES: [&str; 2] = ["Porter", "Hob"];
-
 impl Sim {
     /// An empty universe: no islands, nobody.
     pub fn empty(stage_ms: i64, seed: u64) -> Self {
@@ -424,6 +435,7 @@ impl Sim {
             sites: HashMap::new(),
             ships: Vec::new(),
             helpers: Vec::new(),
+            keepers: HashMap::new(),
             holders: HashMap::new(),
             pins: HashMap::new(),
             lifted: Vec::new(),
@@ -444,8 +456,8 @@ impl Sim {
         }
     }
 
-    /// Universe (gx, gy) as generated from `seed`: its islands, a helper on
-    /// the home island and an airship docked beside it.
+    /// Universe (gx, gy) as generated from `seed`: its islands, and
+    /// an airship docked beside the home one.
     pub fn new(gx: i32, gy: i32, seed: u64, stage_ms: i64) -> Self {
         let islands = terrain::islands(gx, gy, seed);
         let terrain = Terrain::generate(&islands);
@@ -475,31 +487,6 @@ impl Sim {
         s.terrain = terrain;
         s.islands = islands;
         if let Some(home) = s.islands.first().cloned() {
-            let feet = home.top as f64 + 1.0;
-            let spots = [(1.5, 1.5), (-2.0, 2.5)];
-            for (n, name) in HELPER_NAMES
-                .iter()
-                .take(if home.plaza { 2 } else { 1 })
-                .enumerate()
-            {
-                let (dx, dy) = spots[n];
-                let at = (home.x as f64 + dx, home.y as f64 + dy, feet);
-                let id = s.new_id();
-                s.helpers.push(Helper {
-                    id,
-                    name: *name,
-                    x: at.0,
-                    y: at.1,
-                    z: at.2,
-                    vz: 0.0,
-                    heading: 0.0,
-                    home: at,
-                    task: Task::Idle,
-                    task_ms: 0,
-                    sent: None,
-                    pen: None,
-                });
-            }
             if let Some(dock) = s.dock_by(&home) {
                 let id = s.new_id();
                 s.ships.push(Ship::standard(id, dock));
@@ -783,9 +770,12 @@ impl Sim {
             self.drop_near(fid);
         }
         for h in self.helpers.iter_mut() {
-            (h.x, h.y, h.z) = h.home;
             h.task = Task::Idle;
-            h.pen = None;
+            // a golem waits where it was left
+            if h.golem.is_none() {
+                (h.x, h.y, h.z) = h.home;
+                h.pen = None;
+            }
         }
         let flock = self.sheep.iter_mut().map(|s| &mut s.body);
         for c in self.cows.iter_mut().chain(flock) {
@@ -817,6 +807,7 @@ impl Sim {
             ships,
             next_id: self.next_id,
             explored: self.explored(),
+            golems: self.packed_golems(),
         }
     }
 
@@ -888,6 +879,7 @@ impl Sim {
                 self.ships.push(Ship::standard(id, dock));
             }
         }
+        self.restore_golems(saved.golems);
         self.events.clear();
     }
 
@@ -1035,6 +1027,15 @@ impl Sim {
                 self.set_block(on, p, AIR);
                 if matches!(id, STONE | terrain::CLIFF | terrain::MOSS) {
                     self.find_marbles(user, bag);
+                }
+                // what there's no room for stays in the ground
+                let (find, chance) = match id {
+                    STONE | terrain::CLIFF | terrain::MOSS => ("ore", ORE_FIND_CHANCE),
+                    DIRT => ("clay", CLAY_FIND_CHANCE),
+                    _ => ("", 0.0),
+                };
+                if chance > 0.0 && self.rng.next() < chance {
+                    items::add(bag, find, 1);
                 }
                 // whatever grew on it goes too
                 let above = (p.0, p.1, p.2 + 1);
@@ -1791,6 +1792,7 @@ impl Sim {
         }
         self.set_access(holder, Vec::new());
         self.leave_wild(holder);
+        self.keepers.remove(holder);
     }
 
     /// Whatever `holder` carries is set down where they stand.
@@ -2026,8 +2028,9 @@ impl Sim {
             self.way_home()
         };
         self.events.push(Event::Evicted(pid, out));
+        let turned_out = self.world_of(out.on, out.at).unwrap_or(out.at);
         for h in self.helpers.iter_mut().filter(|h| h.pen == Some(pid)) {
-            (h.x, h.y, h.z) = h.home;
+            (h.x, h.y, h.z) = if h.golem.is_some() { turned_out } else { h.home };
             h.task = Task::Home;
             h.pen = None;
         }
@@ -2501,6 +2504,9 @@ impl Sim {
             return Err("nothing_to_help_with");
         }
         let c = self.furniture_middle(f);
+        if self.golem_owner(id).is_some_and(|o| self.keeper_name(user) != Some(o)) {
+            return Err("not_yours");
+        }
         let h = self
             .helpers
             .iter_mut()
@@ -2600,7 +2606,8 @@ impl Sim {
                 }
             }
         };
-        if self.helpers[i].pen.is_some() && self.helpers[i].task == Task::Home {
+        let golem = self.helpers[i].golem.as_ref().map(|g| g.kind.speed());
+        if golem.is_none() && self.helpers[i].pen.is_some() && self.helpers[i].task == Task::Home {
             // no walking home from a pocket room
             let h = &mut self.helpers[i];
             (h.x, h.y, h.z) = h.home;
@@ -2608,9 +2615,13 @@ impl Sim {
             h.task = Task::Idle;
             return;
         }
-        let Some((tx, ty)) = target else {
-            return;
-        };
+        if let Some((tx, ty)) = target {
+            self.walk_helper(i, tx, ty, golem.unwrap_or(HELPER_SPEED), dt);
+        }
+    }
+
+    /// A step for helper `i` towards (tx, ty).
+    fn walk_helper(&mut self, i: usize, tx: f64, ty: f64, speed: f64, dt: f64) {
         let h = &mut self.helpers[i];
         let (ex, ey) = (tx - h.x, ty - h.y);
         let d = ex.hypot(ey);
@@ -2618,7 +2629,7 @@ impl Sim {
             return;
         }
         h.heading = ey.atan2(ex);
-        let step = (HELPER_SPEED * dt).min(d);
+        let step = (speed * dt).min(d);
         let (dx, dy) = (ex / d * step, ey / d * step);
         let (pen, mut body) = (h.pen, (h.x, h.y, h.z, h.vz));
         self.move_npc(pen, &mut body, dx, dy, dt);
@@ -2749,8 +2760,11 @@ impl Sim {
             }
         }
 
+        let leads = self.leads(players, &feet);
         for i in 0..self.helpers.len() {
-            self.step_helper(i, now_ms, dt);
+            if !self.step_golem(i, now_ms, dt, &leads) {
+                self.step_helper(i, now_ms, dt);
+            }
         }
         self.carry_furniture();
         self.update_pins();

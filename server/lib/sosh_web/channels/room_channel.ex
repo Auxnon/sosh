@@ -87,6 +87,7 @@ defmodule SoshWeb.RoomChannel do
       }
 
       Lobby.put(user_id, player)
+      Sim.keeper(u, user_id, name, {x, y, z})
       send(self(), {:after_join, player})
       socket = socket |> assign(:name, name) |> assign(:universe, u)
       {gx, gy} = u

@@ -62,6 +62,29 @@ fn old_site(s: &mut Sim, kind: &str, p: Pos, have: &[(&str, u16)]) -> u32 {
     id
 }
 
+/// Someone who lives by the middle of the home island, to lend a hand.
+fn lives_here(s: &mut Sim) -> u32 {
+    let feet = s.islands[0].top as f64 + 1.0;
+    let id = s.new_id();
+    let home = (1.5, 1.5, feet);
+    s.helpers.push(Helper {
+        id,
+        name: "Hob",
+        x: home.0,
+        y: home.1,
+        z: home.2,
+        vz: 0.0,
+        heading: 0.0,
+        home,
+        task: Task::Idle,
+        task_ms: 0,
+        sent: None,
+        pen: None,
+        golem: None,
+    });
+    id
+}
+
 fn bag_with(stuff: &[(&str, u16)]) -> Bag {
     let mut b = items::empty(items::BAG_SLOTS);
     for (i, n) in stuff {
@@ -538,7 +561,7 @@ fn a_helper_takes_the_other_end() {
     s.tick(0, &[]);
     let mut bag = starter_bag();
     let dresser = build(&mut s, "dresser", 0, (3, -3, 0), 0);
-    let helper = s.helpers[0].id;
+    let helper = lives_here(&mut s);
     let me = |x: f64| who("p", x, -4.0, 0.0);
     assert_eq!(s.call_helper("p", helper), Err("nothing_to_help_with"));
     assert_eq!(
@@ -649,9 +672,7 @@ fn grown_universes_are_ready_to_live_in() {
             assert!(s.untouched());
             let ((x, y, z), _) = s.spawn("p", None);
             assert!(s.terrain.walkable(x, y, z), "{gx},{gy} {seed}: spawns");
-            for h in &s.helpers {
-                assert!(s.terrain.walkable(h.x, h.y, h.z), "{gx},{gy} {seed}: helper stands");
-            }
+            assert!(s.helpers.is_empty(), "golems do the carrying");
             // the ship's by the home shore, and that shore can be stood on
             let p = s.ships[0].pose;
             let flush = (-4..=4).any(|x| {
@@ -866,9 +887,6 @@ fn the_new_universe_has_room_to_stand_and_a_ship() {
         assert_eq!(aboard, None);
         assert!(s.terrain.walkable(x, y, z), "{gx},{gy}");
         assert_eq!(s.ships.len(), 1, "{gx},{gy}: a ship docked");
-        assert!(!s.helpers.is_empty());
-        let h = &s.helpers[0];
-        assert!(s.terrain.walkable(h.x, h.y, h.z), "helper stands");
         // a spot in the air isn't somewhere to stand
         let ((_, _, z2), _) = s.spawn("p", Some((40.0, 40.0, 30.0)));
         assert!(z2 < 20.0);
@@ -1005,6 +1023,7 @@ fn a_helper_carrying_with_you_comes_through_and_goes_home_after() {
         task_ms: 0,
         sent: None,
         pen: None,
+        golem: None,
     });
     let mut bag = bag_with(&[("hyperdoor", 1), ("wood", 12)]);
     s.place(0, (4, 4, 0), "hyperdoor", 0, &mut bag).unwrap();
@@ -1370,6 +1389,7 @@ fn a_helper_frees_someone_overencumbered() {
     let mut s = Sim::new(0, 0, 7, 1000);
     s.tick(0, &[]);
     let mut bag = bag_with(&[("plank", 4), ("post", 2), ("stone", 2)]);
+    lives_here(&mut s);
     let h = (s.helpers[0].x, s.helpers[0].y, s.helpers[0].z);
     let spot = (0, (h.0 + 2.0, h.1, h.2));
     s.craft("p", "dresser", &[], &["bench"], Some(Finish::Carry(spot)), &mut bag)
@@ -1865,4 +1885,241 @@ fn mushrooms_need_ground_and_are_walked_through() {
     s.dig("p", 0, (4, 4, -1), &mut bag).unwrap();
     assert_eq!(s.terrain.get(4, 4, 0), Some(AIR));
     assert_eq!(count(&bag, "porcini"), 2);
+}
+
+// -- golems
+
+/// `name`'s golem `item`, awake beside them at (x, y) on flat ground.
+fn woken(s: &mut Sim, name: &str, item: &str, x: i32, y: i32) -> u32 {
+    let mut bag = bag_with(&[(item, 1)]);
+    let id = s.wake_golem(name, 0, (x, y, 0), item, &mut bag).unwrap();
+    assert_eq!(count(&bag, item), 0);
+    id
+}
+
+fn golem(s: &Sim, id: u32) -> &Helper {
+    s.helpers.iter().find(|h| h.id == id).expect("still here")
+}
+
+#[test]
+fn every_golem_can_be_made_and_woken() {
+    for k in golems::KINDS {
+        assert!(items::info(k.item).is_some(), "{}", k.item);
+        assert!(recipes::making(k.item).is_some(), "{}", k.item);
+        let mut s = flat();
+        let id = woken(&mut s, "ann", k.item, 2, 2);
+        assert_eq!(s.golem_owner(id), Some("ann"));
+    }
+    // the cheapest takes no station, so anyone can have a hand with things
+    assert!(recipes::making("golem_clay").unwrap().station.is_none());
+}
+
+#[test]
+fn a_golem_follows_its_owner_and_waits_when_told() {
+    let mut s = flat();
+    s.keeper("p", "ann");
+    let id = woken(&mut s, "ann", "golem_stone", 0, 0);
+    let mut t = 0;
+    let mut run = |s: &mut Sim, x: f64, n: i64| {
+        for _ in 0..n {
+            t += 100;
+            s.tick(t, &[p(x, 0.0, 0.0)]);
+        }
+    };
+    run(&mut s, 8.0, 40);
+    let x = golem(&s, id).x;
+    assert!((x - 8.0).abs() < 4.0, "came along: {x}");
+    assert_eq!(s.bid_golem("bob", (8.0, 0.0, 0.0), id, false), Err("not_yours"));
+    s.bid_golem("ann", (8.0, 0.0, 0.0), id, false).unwrap();
+    run(&mut s, 0.0, 40);
+    assert!((golem(&s, id).x - x).abs() < 0.01, "waited");
+    assert_eq!(s.bid_golem("ann", (-9.0, 0.0, 0.0), id, true), Err("out_of_reach"));
+}
+
+#[test]
+fn golems_hold_things_and_pack_up_only_when_empty() {
+    let mut s = flat();
+    let id = woken(&mut s, "ann", "golem_porcelain", 1, 0);
+    let at = (0.0, 0.0, 0.0);
+    let mut bag = bag_with(&[("wood", 5)]);
+    assert_eq!(s.golem_pocket("bob", at, id, &mut bag, 0, false), Err("not_yours"));
+    s.golem_pocket("ann", at, id, &mut bag, 0, false).unwrap();
+    assert_eq!(count(&bag, "wood"), 0);
+    assert_eq!(s.pack_golem("ann", at, id, &mut bag), Err("not_empty"));
+    // saved and back, it still has them
+    let saved = s.save(0);
+    let mut again = flat();
+    again.restore(serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap());
+    assert_eq!(again.helpers.len(), 1);
+    assert_eq!(count(&again.helpers[0].golem.as_ref().unwrap().slots, "wood"), 5);
+    s.golem_pocket("ann", at, id, &mut bag, 0, true).unwrap();
+    s.pack_golem("ann", at, id, &mut bag).unwrap();
+    assert_eq!((count(&bag, "wood"), count(&bag, "golem_porcelain")), (5, 1));
+    assert!(s.helpers.is_empty());
+}
+
+#[test]
+fn only_so_many_golems_each() {
+    let mut s = flat();
+    for x in 0..golems::EACH as i32 {
+        woken(&mut s, "ann", "golem_clay", x, 3);
+    }
+    let mut bag = bag_with(&[("golem_clay", 1)]);
+    assert_eq!(s.wake_golem("ann", 0, (0, 0, 0), "golem_clay", &mut bag), Err("too_many_golems"));
+    assert_eq!(count(&bag, "golem_clay"), 1);
+    woken(&mut s, "bob", "golem_clay", 0, 5);
+}
+
+#[test]
+fn a_golem_takes_the_other_end_for_its_owner_only() {
+    let mut s = flat();
+    s.keeper("p", "ann");
+    s.keeper("q", "bob");
+    let id = woken(&mut s, "ann", "golem_metal", 1, 3);
+    let bed = build(&mut s, "bed", 0, (4, 1, 0), 1);
+    let mut bag = starter_bag();
+    s.grab("q", (4.0, 2.0, 0.0), bed, &mut bag).unwrap();
+    assert_eq!(s.call_helper("q", id), Err("not_yours"));
+    s.release("q");
+    s.grab("p", (4.0, 2.0, 0.0), bed, &mut bag).unwrap();
+    s.call_helper("p", id).unwrap();
+    let mut t = 0;
+    while !s.furniture[&bed].lifted {
+        t += 100;
+        s.tick(t, &[p(4.0, 2.0, 0.0)]);
+        assert!(t < 20_000, "never lifted it");
+    }
+    s.put_down("p", 0, (-4, 0, 0), 0).unwrap();
+    for _ in 0..30 {
+        t += 100;
+        s.tick(t, &[p(4.0, 2.0, 0.0)]);
+    }
+    let h = golem(&s, id);
+    assert_eq!(h.task, Task::Idle);
+    assert!((h.x - 4.0).hypot(h.y - 2.0) < 5.0, "back at heel");
+}
+
+#[test]
+fn a_clay_golems_mind_wanders_and_others_dont() {
+    let pauses = |item: &str| {
+        let mut s = flat();
+        s.keeper("p", "ann");
+        let id = woken(&mut s, "ann", item, 12, 8);
+        let mut still = 0;
+        for n in 0..3000i64 {
+            // round and round, always leaving it behind
+            let a = n as f64 * 0.05;
+            let at = (8.0 + a.cos() * 6.0, 8.0 + a.sin() * 6.0);
+            let was = (golem(&s, id).x, golem(&s, id).y);
+            s.tick(n * 100, &[p(at.0, at.1, 0.0)]);
+            let h = golem(&s, id);
+            let far = (h.x - at.0).hypot(h.y - at.1) > 5.0;
+            still += (far && (h.x - was.0).hypot(h.y - was.1) < 0.001) as u32;
+        }
+        still
+    };
+    assert!(pauses("golem_clay") > 20);
+    assert!(pauses("golem_porcelain") <= 2);
+}
+
+#[test]
+fn following_golems_go_where_their_owner_goes() {
+    let mut s = flat();
+    s.keeper("p", "ann");
+    let id = woken(&mut s, "ann", "golem_porcelain", 1, 0);
+    let stays = woken(&mut s, "ann", "golem_stone", 2, 0);
+    s.bid_golem("ann", (0.0, 0.0, 0.0), stays, false).unwrap();
+    let mut bag = bag_with(&[("wood", 7)]);
+    s.golem_pocket("ann", (0.0, 0.0, 0.0), id, &mut bag, 0, false).unwrap();
+    s.release("p");
+    assert!(!s.has_keeper("ann"));
+    let going = s.take_golems("ann");
+    assert_eq!(going.len(), 1);
+    assert_eq!(s.helpers.len(), 1, "the one waiting stays");
+    let mut t = flat();
+    t.keeper("x", "ann");
+    t.put_golems(going, (5.0, 5.0, 0.0));
+    let h = &t.helpers[0];
+    assert!((h.x - 5.0).hypot(h.y - 5.0) < 3.0);
+    assert_eq!(count(&h.golem.as_ref().unwrap().slots, "wood"), 7);
+}
+
+#[test]
+fn a_golem_comes_through_a_hyperdoor_and_out_again() {
+    let mut s = flat();
+    s.keeper("p", "ann");
+    let id = woken(&mut s, "ann", "golem_stone", 3, 2);
+    let mut bag = bag_with(&[("hyperdoor", 1)]);
+    s.place(0, (4, 4, 0), "hyperdoor", 0, &mut bag).unwrap();
+    let door = s.furniture_at(0, (4, 4, 0)).unwrap();
+    s.tick(100, &[p(4.0, 3.0, 0.0)]);
+    let inside = through(&mut s, "p", "ann", door);
+    s.tick(200, &[aboard(inside.on, inside.at)]);
+    assert_eq!(golem(&s, id).pen, Some(inside.on));
+    s.tick(300, &[p(4.0, 3.0, 0.0)]);
+    let h = golem(&s, id);
+    assert_eq!(h.pen, None);
+    assert!(h.z < 5.0, "back on the ground");
+}
+
+#[test]
+fn a_golem_falls_in_the_wilderness_and_leaves_most_of_itself() {
+    let (mut kept, mut of) = (0, 0);
+    for seed in 0..20 {
+        let mut s = Sim::wilderness(seed, 1000);
+        let (x, y, z) = s.enter_wild("p", None);
+        s.keeper("p", "ann");
+        let mut bag = bag_with(&[("golem_stone", 1), ("berries", 4)]);
+        let cell = (x.round() as i32, y.round() as i32, z.round() as i32);
+        let id = s.wake_golem("ann", 0, cell, "golem_stone", &mut bag).unwrap();
+        let slot = bag.iter().position(Option::is_some).unwrap();
+        s.golem_pocket("ann", (x, y, z), id, &mut bag, slot, false).unwrap();
+        s.drain_events();
+        s.hurt_golem(id, 100);
+        assert_eq!(golem(&s, id).golem.as_ref().unwrap().hp, 80);
+        let whole = s.pack_golem("ann", (x, y, z), id, &mut bag);
+        assert_eq!(whole, Err("golem_hurt"));
+        s.hurt_golem(id, 100);
+        assert!(s.drain_events().contains(&Event::HelperGone(id, true)));
+        let left: Vec<Slot> = s
+            .furniture
+            .values()
+            .filter(|f| f.kind == "sack" && f.slots.iter().flatten().any(|s| s.item == "rune" || s.item == "stone"))
+            .flat_map(|f| f.slots.clone())
+            .collect();
+        assert_eq!(count(&left, "berries"), 4, "all it carried");
+        kept += count(&left, "stone") + count(&left, "rune");
+        of += 19;
+    }
+    let share = kept as f64 / of as f64;
+    assert!((0.82..0.97).contains(&share), "{share}");
+}
+
+#[test]
+fn animals_go_for_golems_too() {
+    let mut s = flat();
+    s.wild = Sim::wilderness(1, 1000).wild;
+    s.keeper("p", "ann");
+    // away from the clearing nothing small goes near
+    let id = woken(&mut s, "ann", "golem_clay", 3, 3);
+    s.bid_golem("ann", (3.0, 3.0, 0.0), id, false).unwrap();
+    s.put_foe_named("boar", 6.0, 3.0);
+    let mut t = 0;
+    while s.helpers.iter().any(|h| h.id == id && h.golem.as_ref().unwrap().hp == 40) {
+        t += 100;
+        s.tick(t, &[p(14.0, 14.0, 0.0)]);
+        assert!(t < 30_000, "left it alone");
+    }
+}
+
+#[test]
+fn a_dead_owners_golems_drop_their_load() {
+    let mut s = flat();
+    s.keeper("p", "ann");
+    let id = woken(&mut s, "ann", "golem_porcelain", 1, 0);
+    let mut bag = bag_with(&[("meat", 3)]);
+    s.golem_pocket("ann", (0.0, 0.0, 0.0), id, &mut bag, 0, false).unwrap();
+    s.golems_unload("ann");
+    assert!(golem(&s, id).golem.as_ref().unwrap().slots.iter().all(Option::is_none));
+    assert!(s.furniture.values().any(|f| count(&f.slots, "meat") == 3));
 }

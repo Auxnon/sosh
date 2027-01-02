@@ -123,6 +123,41 @@ defmodule SoshWeb.WildernessTest do
     assert_reply ref, :error, _
   end
 
+  test "a golem that follows comes along, both ways" do
+    {room, actions, _} = enter("ada", {1, 0})
+    [x, y, z] = Enum.map(Lobby.get(room.assigns.user_id).at, &round/1)
+    {:ok, _} = Players.update_bag("ada", &Universe.bag_give(&1, "golem_stone", 1))
+    ref = push(actions, "place_action", %{"position" => [x, y, z], "item" => "golem_stone"})
+    assert_reply ref, :ok, _
+    assert [%{golem: "golem_stone", owner: "ada"}] = Sim.snapshot({1, 0}).helpers
+
+    at = gap()
+    Lobby.update(room.assigns.user_id, %{at: at, t: Lobby.now()})
+    ref = push(actions, "fall_action", %{"at" => at, "from" => at})
+    assert_reply ref, :ok, %{universe: [gx, gy]}
+    wild = {gx, gy}
+
+    # there before the old universe has noticed they've gone, as a client is
+    there = enter("ada", wild)
+    golems = fn u -> for %{golem: g} <- Sim.snapshot(u).helpers, do: g end
+    assert golems.(wild) == []
+    go({room, actions, nil})
+    assert golems.({1, 0}) == []
+    assert golems.(wild) == ["golem_stone"]
+    assert Players.get("ada").golems == []
+
+    # and home, the old universe let go of first
+    {wroom, wactions, snap} = there
+    Lobby.update(wroom.assigns.user_id, %{at: snap.wild.balloon})
+    ref = push(wactions, "escape_action", %{})
+    assert_reply ref, :ok, %{universe: [1, 0]}
+    go(there)
+    assert [_] = Players.get("ada").golems
+    enter("ada", {1, 0})
+    assert golems.({1, 0}) == ["golem_stone"]
+    assert Players.get("ada").golems == []
+  end
+
   test "striking and eating" do
     wild = fall("ada")
     {_, actions, _} = enter("ada", wild)
