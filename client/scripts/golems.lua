@@ -17,7 +17,7 @@ GOLEM_SCALE = 4
 -- rolls from foot to foot, and steps a tile walked
 GOLEMS = {
 	golem_clay = { name = "clay golem", h = 1.6, hip = 0.17, stride = 0.16, roll = 0.1, pace = 1.5 },
-	golem_porcelain = { name = "porcelain golem", h = 2, hip = 0.14, stride = 0.2, roll = 0.03, pace = 1.3 },
+	golem_porcelain = { name = "porcelain golem", h = 2, hip = 0.21, stride = 0.16, roll = 0.05, pace = 1.5 },
 	golem_stone = { name = "stone golem", h = 2, hip = 0.2, stride = 0.2, roll = 0.07, pace = 1 },
 	golem_metal = { name = "metal golem", h = 2, hip = 0.16, stride = 0.2, roll = 0.05, pace = 1.2 },
 }

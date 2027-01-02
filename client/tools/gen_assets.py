@@ -1047,6 +1047,130 @@ def wild_models():
     save_model("great_beast", merge(*parts), im)
 
 
+def china():
+    """What the porcelain golem is painted with, 96x64: blue on white under a
+    glaze, gold on the rims. Returns the image and the part of it, in texels,
+    each piece of the golem is wrapped in."""
+    white, shade = (246, 247, 250, 255), (224, 231, 243, 255)
+    blue, pale, deep, gold = (44, 78, 168, 255), (126, 156, 216, 255), (26, 44, 110, 255), (222, 178, 76, 255)
+    im = Image.new("RGBA", (96, 64), white)
+    dot = lambda x, y, c: im.putpixel((x, y), c)
+
+    def row(x0, x1, y, c, every=1, off=0):
+        for x in range(x0, x1):
+            if (x + off) % every == 0:
+                dot(x, y, c)
+
+    def flower(cx, cy, x0, x1):
+        """A blossom with a pale middle, leaves either side; wraps."""
+        for dx, dy, c in (
+            (0, 0, gold), (1, 0, blue), (-1, 0, blue), (0, 1, blue), (0, -1, blue),
+            (1, 1, pale), (-1, -1, pale), (1, -1, pale), (-1, 1, pale), (2, 0, blue), (-2, 0, blue), (0, 2, blue), (0, -2, blue),
+        ):  # fmt: skip
+            dot(x0 + (cx + dx - x0) % (x1 - x0), cy + dy, c)
+
+    def vine(x0, x1, y, high, every):
+        """A stem that winds along, a leaf at each bend."""
+        for x in range(x0, x1):
+            w = math.sin((x - x0) * math.tau / every)
+            dot(x, y + round(w * high), blue)
+            if abs(w) > 0.95:
+                dot(x, y + round(w * (high + 1)), pale)
+                dot(x, y + round(w * (high - 1)), pale)
+
+    # the belly (0-64, 0-24), from its foot up
+    belly = (0, 0, 64, 24)
+    row(0, 64, 23, gold), row(0, 64, 21, blue), row(0, 64, 20, shade)
+    row(0, 64, 19, blue, 4), row(0, 64, 18, pale, 4, 2)
+    vine(0, 64, 11, 3, 16)
+    for x in (4, 20, 36, 52):
+        flower(x, 7, 0, 64), flower(x + 8, 14, 0, 64)
+    row(0, 64, 3, blue), row(0, 64, 2, pale, 2), row(0, 64, 1, blue), row(0, 64, 0, gold)
+    # the head (0-64, 24-48): a border under, sprigs over, its face left plain
+    head = (0, 24, 64, 48)
+    row(0, 64, 46, blue), row(0, 64, 44, pale, 2), row(0, 64, 43, blue)
+    for x in (12, 22, 32, 42, 52):
+        flower(x, 35, 0, 64)
+        dot(x, 39, blue), dot(x, 40, blue), dot(x - 1, 39, pale), dot(x + 1, 40, pale)
+    row(0, 64, 27, blue), row(0, 64, 25, gold)
+    # the lid (64-96, 0-16), from its stem out over the edge to the middle
+    lid = (64, 0, 96, 16)
+    row(64, 96, 15, blue), row(64, 96, 12, blue, 4), row(64, 96, 11, pale, 4, 2)
+    row(64, 96, 8, gold), row(64, 96, 7, gold)
+    row(64, 96, 5, blue), row(64, 96, 4, pale, 2), row(64, 96, 2, blue, 4), row(64, 96, 0, gold)
+    # the spout (64-96, 16-32), from the face out to its lip, then down inside
+    spout = (64, 16, 96, 32)
+    row(64, 96, 29, blue), row(64, 96, 27, pale, 4), row(64, 96, 26, blue, 4, 2), row(64, 96, 23, blue)
+    row(64, 96, 21, gold), row(64, 96, 20, gold)
+    for y in (16, 17, 18, 19):
+        row(64, 96, y, (pale, blue, deep, deep)[19 - y])
+    # an eye (64-80, 32-40): a ring like a little plate, a dark middle
+    eye = (64, 32, 80, 40)
+    for y, c in zip(range(32, 40), (deep, deep, deep, white, white, blue, blue, blue)):
+        row(64, 80, y, c)
+    # an arm and a leg (64-80 and 80-96, 40-56), a finger (80-96, 32-40)
+    arm, leg, finger = (64, 40, 80, 56), (80, 40, 96, 56), (80, 32, 96, 40)
+    row(64, 80, 54, blue), row(64, 80, 50, pale, 4), row(64, 80, 49, blue, 4, 2), row(64, 80, 48, pale, 4), row(64, 80, 43, blue), row(64, 80, 41, gold)
+    row(80, 96, 55, gold), row(80, 96, 54, gold), row(80, 96, 52, blue), row(80, 96, 48, blue, 4), row(80, 96, 47, pale, 4, 2), row(80, 96, 46, blue, 4), row(80, 96, 42, blue)
+    row(80, 96, 33, pale), row(80, 96, 32, blue)
+    return im, dict(belly=belly, head=head, lid=lid, spout=spout, eye=eye, arm=arm, leg=leg, finger=finger)
+
+
+def porcelain_golem():
+    """Dinnerware that got up: a teapot of a head with its lid on and an open
+    spout for a snout, on a round bowl of a belly, arms held out before it, on
+    two tapered legs. Same scale and way round as the rest (`golem_models`)."""
+    s = 4 / 16
+    im, at = china()
+
+    def spun(rows, part, cx, cy, cz, n=12, along=False, tall=1.0):
+        """Turned on a wheel: `rows` of (along the axis, radius[, how far the
+        middle is moved over, up]), painted once round with `part`, its foot
+        on the first row. The axis is up, or `along` +X."""
+        u0, v0, u1, v1 = at[part]
+        rows = [tuple(r) + (0, 0)[: 4 - len(r)] for r in rows]
+        far = [0.0]
+        for a, b in zip(rows, rows[1:]):
+            far.append(far[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+        rings = []
+        for t, r, over, up in rows:
+            pts = []
+            for i in range(n):
+                a = (i + 0.5) * math.tau / n
+                p, q = math.cos(a) * r + over, math.sin(a) * r * tall + up
+                x, y, z = (t, p, q) if along else (p, q, t)
+                pts.append(((cx + x) * s, (cy + y) * s, (cz + z) * s))
+            rings.append(pts)
+        pos, uv, idx = [], [], []
+        v = lambda d: (v1 - 0.1 - (v1 - v0 - 0.2) * d / far[-1]) / im.height
+        for k in range(len(rings) - 1):
+            for i in range(n):
+                j, m = (i + 1) % n, len(pos)
+                pos += [rings[k + 1][i], rings[k + 1][j], rings[k][j], rings[k][i]]
+                ua, ub = ((u0 + 0.1 + (u1 - u0 - 0.2) * w / n) / im.width for w in (i, i + 1))
+                uv += [(ua, v(far[k + 1])), (ub, v(far[k + 1])), (ub, v(far[k])), (ua, v(far[k]))]
+                idx += [m, m + 3, m + 2, m, m + 2, m + 1]
+        return pos, uv, idx
+
+    parts = [
+        spun(((6.5, 0), (6.5, 3.5), (8, 5.6), (10.5, 6.5), (12.8, 5.9), (14.4, 4.2), (15.2, 2.1), (17.6, 1.9)), "belly", 0, 0, 0, 14),
+        spun(((16.8, 0), (16.8, 3), (18, 5.4), (20.4, 6.6), (23.2, 6.6), (25.8, 5.1), (27.2, 2.6), (27.8, 1.8)), "head", 0, 0, 0, 14),
+        # the lid: a stem, then out like a saucer
+        spun(((27, 2.2), (29.2, 1.7), (29.8, 4), (30, 6.4), (30.8, 6.9), (31.7, 6.5), (32, 4), (32, 0)), "lid", -0.8, 0, 0, 14),
+        # the spout: in at the waist, out to a lip, and back down inside it
+        spun(((4.5, 4.6), (6.6, 2.7), (8.2, 1.9, 0, -0.1), (9.6, 2.3, 0, -0.3), (10.8, 3.8, 0, -0.6), (11.5, 4.4, 0, -0.7), (11.2, 3.4, 0, -0.6), (9.4, 1.4, 0, -0.3), (9.2, 0, 0, -0.3)), "spout", 0, 0, 22.4, 12, True),
+    ]
+    for y in (-1, 1):
+        parts.append(spun(((0, 1.5), (0.9, 1.4), (1.1, 0)), "eye", 4.9, y * 2.9, 25.2, 8, True))
+        parts.append(spun(((3.5, 1.7), (7, 1.3, 0, 0.1), (11, 1.1, 0, 0.5), (12.4, 1.6, 0, 0.6), (13.4, 1.2, 0, 0.6), (13.6, 0, 0, 0.6)), "arm", 0, y * 4.2, 12, 8, True))
+        # three fingers: one up, two out
+        parts.append(spun(((0, 0.8), (2, 0.7), (2.8, 0)), "finger", 12.6, y * 4.2, 13.2, 6))
+        for over, up in ((-0.9, -0.5), (0.9, -0.5)):
+            parts.append(spun(((0, 0.7), (1.6, 0.7, over * 0.5, up), (2.4, 0, over * 0.7, up * 1.6)), "finger", 13, y * 4.2 + over, 12.4, 6, True))
+    save_model("golem_porcelain", merge(*parts), im)
+    save_model("golem_porcelain_leg", spun(((0, 0), (0.3, 0.8), (3, 1.3), (6, 1.6), (8, 1.4), (8, 0)), "leg", 0, 0, 0, 8), im)
+
+
 def golem_models():
     """Golems (scripts/golems.lua): each a body, arms and head and all, and
     one leg drawn from its hip down to z = 0, used for both. They face +X.
@@ -1109,34 +1233,7 @@ def golem_models():
     save_model("golem_clay", body, im)
     save_model("golem_clay_leg", turned(((0, 2.8), (2, 2.6), (6.5, 2)), uv(0), 0, 0, 6), im)
 
-    # porcelain: a slim vase of a thing, glazed white with blue bands
-    white, blue = (242, 244, 248, 255), (58, 92, 176, 255)
-    band = swatch("plain", white, None)
-    for x in range(8):
-        band.putpixel((x, 1), blue)
-        band.putpixel((x, 6), blue)
-        band.putpixel((x, 3 + (x % 4 in (1, 2))), blue)
-    im, uv = atlas(
-        swatch("plain", white, None),
-        band,
-        swatch("plain", blue, None),
-        face(swatch("plain", white, None), blue, (3,)),
-        swatch("plain", (214, 178, 92, 255), None),
-    )
-    body = merge(
-        turned(((9, 2.4), (11, 3.8), (13, 4.6)), uv(0)),
-        turned(((13, 4.6), (17, 5)), uv(1)),
-        turned(((17, 5), (20, 4), (21.5, 2)), uv(0)),
-        turned(((21.5, 1.6), (22.5, 1.6)), uv(4)),
-        turned(((22.5, 2.6), (24.5, 4), (28, 4), (30, 2.4)), uv(0)),
-        turned(((30, 1), (31, 1.6), (32, 0.6)), uv(2), 0, 0, 6),
-        *[b(3.8, y, 0.5, 0.6, 25, 26.6, uv(2)) for y in (-1.5, 1.5)],
-        *[turned(((9.5, 1.6), (11, 1.9), (12.5, 1.2)), uv(0), 0.5, y * 6.2, 6) for y in (-1, 1)],
-        *[turned(((12.5, 1.1), (16, 1.3)), uv(1), 0.3, y * 6, 6) for y in (-1, 1)],
-        *[turned(((16, 1.4), (18.5, 1.9), (19.5, 1)), uv(0), 0, y * 5.6, 6) for y in (-1, 1)],
-    )
-    save_model("golem_porcelain", body, im)
-    save_model("golem_porcelain_leg", merge(turned(((0, 2), (1.6, 1.8), (3, 1)), uv(2), 0.4, 0, 6), turned(((3, 1.1), (7, 1.5), (10, 1.3)), uv(0), 0, 0, 6)), im)
+    porcelain_golem()
 
     # stone: laid in courses, a rune lit in its chest and on each fist
     grey, seam, lit = (132, 136, 146, 255), (92, 96, 108, 255), (96, 236, 226, 255)
